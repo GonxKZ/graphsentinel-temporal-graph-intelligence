@@ -1,6 +1,5 @@
 """What the documents say of the program is what the program does."""
 
-import re
 from pathlib import Path
 
 import numpy as np
@@ -10,7 +9,6 @@ from graphsentinel.contracts.datasets import LoadOptions, World
 from graphsentinel.contracts.transactions import TransactionGraph
 from graphsentinel.data.sources.synthetic_events import SEED
 from graphsentinel.data.synthetic import DAY, START, synthetic_events
-from tests.contract.test_workflows import WORKFLOWS
 from tests.support.repository import ROOT
 
 
@@ -57,15 +55,3 @@ def test_the_card_of_the_synthetic_data_counts_what_the_code_makes() -> None:
     }
     card = (ROOT / "docs/datos/sinteticos.md").read_text(encoding="utf-8")
     assert [row for name, value in rows.items() if (row := f"| {name} | {value} |") not in card] == []
-
-
-def test_the_ci_gives_every_order_of_the_readme() -> None:
-    blocks = re.findall(r"^```bash\n(.*?)^```", (ROOT / "README.md").read_text(encoding="utf-8"), re.M | re.S)
-    told = {line.partition("  #")[0].strip() for block in blocks for line in block.splitlines()}
-    told = {order for order in told if order and not order.startswith(("git clone ", "cd "))}
-    steps = [
-        step for flow in WORKFLOWS.values() for job in flow["jobs"].values() for step in job.get("steps", [])
-    ]
-    given = {line.strip() for step in steps for line in step.get("run", "").splitlines()}
-    assert "make demo" in told
-    assert told - given == set()

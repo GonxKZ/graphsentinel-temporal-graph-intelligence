@@ -1,6 +1,7 @@
 """The CI: nothing gets past `required`, and a release is what its tag, its package and its notes say."""
 
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -72,6 +73,18 @@ def test_no_job_can_write_by_default_or_run_for_hours(path: str) -> None:
     assert workflow["permissions"] == {"contents": "read"}
     for name, job in workflow["jobs"].items():
         assert "uses" in job or job["timeout-minutes"] <= 10, name
+
+
+def test_the_ci_gives_every_order_of_the_readme() -> None:
+    blocks = re.findall(r"^```bash\n(.*?)^```", (ROOT / "README.md").read_text(encoding="utf-8"), re.M | re.S)
+    told = {line.partition("  #")[0].strip() for block in blocks for line in block.splitlines()}
+    told = {order for order in told if order and not order.startswith(("git clone ", "cd "))}
+    steps = [
+        step for flow in WORKFLOWS.values() for job in flow["jobs"].values() for step in job.get("steps", [])
+    ]
+    given = {line.strip() for step in steps for line in step.get("run", "").splitlines()}
+    assert "make demo" in told
+    assert told - given == set()
 
 
 @pytest.mark.parametrize(

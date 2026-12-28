@@ -6,7 +6,7 @@ from dataclasses import dataclass
 import numpy as np
 import pytest
 
-from graphsentinel.contracts.events import EventLog, Operation
+from graphsentinel.contracts.events import Operation
 from graphsentinel.contracts.explanations import ColumnEffect
 from graphsentinel.contracts.history import HistoryView
 from graphsentinel.contracts.releases import Assessment, ReleaseManifest
@@ -96,9 +96,12 @@ def test_the_columns_go_from_the_largest_effect_to_the_smallest() -> None:
 
 
 def test_an_event_that_both_accounts_share_is_one_candidate() -> None:
-    log: EventLog = LOG
-    shared = np.flatnonzero((log.payer == log.payer[-1]) & (log.payee != log.payer))
-    operation = log.operation(int(shared[-1]))
-    view = AccountIndex.build(log).view(int(log.time[shared[-1]]))
-    events = [one.event for one in explain(ByAmount({}), operation, view).events]
-    assert len(events) == len(set(events))
+    event = int(np.flatnonzero((LOG.payer == LOG.payer[-1]) & ~LOG.self_transfer)[-1])
+    operation, view = LOG.operation(event), AccountIndex.build(LOG).view(int(LOG.time[event]))
+    payer, payee = (
+        {past.event for past in view.recent(one, CANDIDATES_PER_ACCOUNT)}
+        for one in (operation.payer, operation.payee)
+    )
+    assert payer & payee  # they had already traded
+    found = explain(ByAmount({}), operation, view)
+    assert sorted(one.event for one in found.events) == sorted(payer | payee)
