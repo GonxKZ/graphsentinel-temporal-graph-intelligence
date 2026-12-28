@@ -84,6 +84,10 @@ class EventLog:
                 raise ValueError(f"{name} does not have one value for each event")
         if np.any(np.diff(self.time) < 0):
             raise ValueError("events must be sorted by time")
+        for name in ("payer", "payee"):
+            account = getattr(self, name)
+            if np.any((account < 0) | (account >= self.accounts)):
+                raise ValueError(f"{name} names an account that is not one of the {self.accounts}")
 
     def __len__(self) -> int:
         return len(self.time)

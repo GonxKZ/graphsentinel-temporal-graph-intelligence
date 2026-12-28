@@ -109,6 +109,26 @@ def test_an_edge_never_joins_two_steps() -> None:
         replace(transaction_graph(), spent=ints(0, 1))
 
 
+@pytest.mark.parametrize(
+    ("spent", "spender"),
+    [
+        (ints(0), ints(0, 1)),  # NumPy would repeat the only one
+        (ints(0, -1), ints(1, 3)),  # and it would count this one from the end
+        (ints(0, 2), ints(1, -1)),
+    ],
+)
+def test_an_edge_needs_its_two_transactions(spent: Ints, spender: Ints) -> None:
+    with pytest.raises(ValueError, match="two transactions"):
+        replace(transaction_graph(), spent=spent, spender=spender)
+
+
+@pytest.mark.parametrize("side", ["payer", "payee"])
+@pytest.mark.parametrize("account", [-1, 3])
+def test_every_operation_names_two_accounts_of_the_log(side: str, account: int) -> None:
+    with pytest.raises(ValueError, match=side):
+        replace(event_log(), **{side: ints(0, 1, account, 2)})
+
+
 def test_an_operation_is_read_as_it_was_stored() -> None:
     expected = Operation(
         minute=7, payer=2, payee=0, usd_cents=-1, currency_paid=2, currency_received=2, payment_format=1

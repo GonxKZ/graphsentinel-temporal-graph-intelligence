@@ -28,6 +28,8 @@ class TransactionGraph:
             raise ValueError("time, columns and labels need one row for each transaction")
         if self.columns.shape[1] != len(self.names):
             raise ValueError("every one of the columns needs a name")
+        if len(self.spent) != len(self.spender) or np.any(self.spent < 0) or np.any(self.spender < 0):
+            raise ValueError("an edge needs the positions of its two transactions")
         if np.any(self.time[self.spent] != self.time[self.spender]):
             raise ValueError("an edge joins two different steps")
         if np.any(np.diff(self.time) < 0):
