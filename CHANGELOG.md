@@ -13,5 +13,5 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and 
 - Tests that every detector, data set and command passes as soon as its file exists.
 - Released models that name the SHA-256 of every file, and do not open if anything changed.
 - Exact occlusion of earlier operations, counterfactuals, and the risk of an account, a relation and a group.
-- An image that runs without privileges, on a read-only disk, and whose demonstration has no network.
+- An image with neither privileges nor a shell. Compose runs its demonstration on a read-only disk and without network.
 - Continuous integration with tests, types, security, licenses and the image; releases from a tag; weekly updates.
