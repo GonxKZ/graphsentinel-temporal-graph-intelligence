@@ -1,0 +1,38 @@
+version: 2
+
+updates:
+  - package-ecosystem: uv
+    directory: /
+    schedule: { interval: weekly }
+    # A malicious version is usually found out in its first days.
+    cooldown: { default-days: 7 }
+    groups:
+      python: { patterns: ["*"] }
+    ignore: # docs/adr/0003: they go up together with PyTorch Geometric, by hand
+      - dependency-name: torch
+      - dependency-name: pyg-lib
+    commit-message: { prefix: build, include: scope }
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups:
+      actions: { patterns: ["*"] }
+    commit-message: { prefix: ci, include: scope }
+
+  - package-ecosystem: docker
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups:
+      images: { patterns: ["*"] }
+    commit-message: { prefix: build, include: scope }
+
+  - package-ecosystem: docker-compose
+    directory: /.github/tools
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups:
+      tools: { patterns: ["*"] }
+    commit-message: { prefix: ci, include: scope }

@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "GraphSentinel: qué módulo usa a cuál",
+    "quality_profile": "showcase",
+    "legend": { "mode": "hidden" },
+    "viewBox": [1180, 576]
+  },
+  "components": [
+    { "id": "commands", "type": "frontend", "label": "cli.py y commands/", "sublabel": "demo, doctor", "pos": [40, 200], "size": [170, 64] },
+    { "id": "walkthrough", "type": "backend", "label": "walkthrough.py", "sublabel": "aprende, calibra y puntúa", "pos": [280, 200], "size": [190, 64] },
+    { "id": "signals", "type": "backend", "label": "signals/", "sublabel": "riesgo de cuentas y grupos", "pos": [280, 40], "size": [190, 64] },
+    { "id": "explain", "type": "backend", "label": "explain/", "sublabel": "qué operaciones pesaron", "pos": [280, 360], "size": [190, 64] },
+    { "id": "data", "type": "database", "label": "data/", "sublabel": "operaciones sintéticas", "pos": [540, 40], "size": [180, 64] },
+    { "id": "releases", "type": "security", "label": "releases.py", "sublabel": "versiones con su huella", "pos": [540, 200], "size": [180, 64] },
+    { "id": "components", "type": "messagebus", "label": "components.py", "sublabel": "busca por nombre de módulo", "pos": [770, 200], "size": [180, 64] },
+    { "id": "detectors", "type": "backend", "label": "detectors/", "sublabel": "un modelo por archivo", "pos": [1000, 200], "size": [150, 64] },
+    { "id": "graph", "type": "backend", "label": "graph/", "sublabel": "el pasado visible", "pos": [1000, 360], "size": [150, 64] },
+    { "id": "contracts", "type": "external", "label": "contracts/", "sublabel": "tipos y protocolos: los usan todos los de arriba, y él no usa ninguno", "pos": [40, 480], "size": [1110, 56] }
+  ],
+  "connections": [
+    { "id": "demo-learns", "from": "commands", "to": "walkthrough", "variant": "emphasis" },
+    { "id": "demo-risk", "from": "commands", "to": "signals" },
+    { "id": "demo-explains", "from": "commands", "to": "explain" },
+    { "id": "reads-data", "from": "walkthrough", "to": "data" },
+    { "id": "writes-release", "from": "walkthrough", "to": "releases", "variant": "emphasis" },
+    { "id": "opens-detector", "from": "releases", "to": "components", "variant": "emphasis" },
+    { "id": "finds-sources", "from": "components", "to": "data", "variant": "dashed" },
+    { "id": "finds-detectors", "from": "components", "to": "detectors", "variant": "dashed" },
+    { "id": "asks-history", "from": "detectors", "to": "graph", "variant": "emphasis" },
+    { "id": "removes-operations", "from": "explain", "to": "graph" }
+  ]
+}
