@@ -21,7 +21,7 @@ def read[S: Strict](path: Path, model: type[S]) -> S:
             return model.model_validate(tomllib.load(file))
     except OSError as error:
         raise SettingsError(f"{path}: {error.strerror}") from error
-    except tomllib.TOMLDecodeError as error:
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError, RecursionError) as error:
         raise SettingsError(f"{path}: {error}") from error
     except ValidationError as error:
         wrong = (".".join(map(str, one["loc"])) + ": " + one["msg"] for one in error.errors())

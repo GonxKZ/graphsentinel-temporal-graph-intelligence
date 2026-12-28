@@ -57,3 +57,11 @@ def test_the_data_folder_comes_from_the_environment(monkeypatch: pytest.MonkeyPa
     assert data_root() == Path("data")
     monkeypatch.delenv("GRAPHSENTINEL_DATA")
     assert data_root() == Path("data")
+
+
+@pytest.mark.parametrize("content", [b"name = '\xff'", b"name = " + b"[" * 100_000])
+def test_a_file_made_to_break_the_reader_is_named_too(tmp_path: Path, content: bytes) -> None:
+    path = tmp_path / "settings.toml"
+    path.write_bytes(content)
+    with pytest.raises(SettingsError, match=r"settings\.toml: "):
+        read(path, Timing)
