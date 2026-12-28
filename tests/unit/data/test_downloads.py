@@ -1,0 +1,138 @@
+"""An original file is downloaded once, and nobody reads one that is not what the catalogue says."""
+
+import io
+from collections.abc import Callable, Mapping
+from email.message import Message
+from hashlib import sha256
+from pathlib import Path
+from typing import BinaryIO
+from urllib.request import HTTPSHandler, Request
+from urllib.response import addinfourl
+
+import pytest
+
+from graphsentinel.data import DataError
+from graphsentinel.data.downloads import RemoteFile, obtain
+
+CONTENT = b"txId,class\n1,unknown\n"
+ADDRESS = "https://example.org/classes.csv"
+FILE = RemoteFile(name="classes.csv", url=ADDRESS, size=len(CONTENT), sha256=sha256(CONTENT).hexdigest())
+
+type Page = tuple[int, bytes | BinaryIO, Mapping[str, str]]
+type Serve = Callable[[Mapping[str, Page]], list[str]]
+
+
+@pytest.fixture
+def serve(monkeypatch: pytest.MonkeyPatch) -> Serve:
+    """Stand for the network, and only for it: what comes from an address, and the addresses asked for."""
+
+    def start(pages: Mapping[str, Page]) -> list[str]:
+        asked: list[str] = []
+
+        def answer(_: HTTPSHandler, request: Request) -> addinfourl:
+            asked.append(request.full_url)
+            code, body, headers = pages[request.full_url]
+            message = Message()
+            for name, value in headers.items():
+                message[name] = value
+            content = io.BytesIO(body) if isinstance(body, bytes) else body
+            found = addinfourl(content, message, request.full_url, code)
+            found.msg = "said by the test"  # pyright: ignore[reportAttributeAccessIssue]
+            return found
+
+        monkeypatch.setattr(HTTPSHandler, "https_open", answer)
+        return asked
+
+    return start
+
+
+def test_a_missing_file_is_downloaded_once(tmp_path: Path, serve: Serve) -> None:
+    asked = serve({ADDRESS: (200, CONTENT, {})})
+    for _ in range(2):
+        assert obtain(FILE, tmp_path / "downloads").read_bytes() == CONTENT
+    assert asked == [ADDRESS]
+    assert [path.name for path in (tmp_path / "downloads").iterdir()] == ["classes.csv"]
+
+
+def test_a_copy_that_was_already_there_is_used_through_a_link(tmp_path: Path, serve: Serve) -> None:
+    asked = serve({})
+    (tmp_path / "mine.csv").write_bytes(CONTENT)
+    (tmp_path / "classes.csv").symlink_to(tmp_path / "mine.csv")
+    assert obtain(FILE, tmp_path).read_bytes() == CONTENT
+    assert asked == []
+
+
+def test_an_altered_copy_is_deleted_and_what_it_was_a_link_to_is_not(tmp_path: Path, serve: Serve) -> None:
+    asked = serve({ADDRESS: (200, CONTENT, {})})
+    (tmp_path / "mine.csv").write_bytes(CONTENT.replace(b"1", b"2"))
+    (tmp_path / "classes.csv").symlink_to(tmp_path / "mine.csv")
+    with pytest.raises(DataError, match=r"classes\.csv .*deleted"):
+        obtain(FILE, tmp_path)
+    assert asked == []  # the person decides whether to download it again
+    assert not (tmp_path / "classes.csv").is_symlink()
+    assert (tmp_path / "mine.csv").exists()
+
+
+@pytest.mark.parametrize(
+    "body", [CONTENT[:-1], CONTENT.replace(b"1", b"2"), b""], ids=["cut", "altered", "empty"]
+)
+def test_a_download_that_is_not_the_file_leaves_nothing_behind(
+    body: bytes, tmp_path: Path, serve: Serve
+) -> None:
+    serve({ADDRESS: (200, body, {})})
+    with pytest.raises(DataError, match=r"classes\.csv"):
+        obtain(FILE, tmp_path)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_server_that_never_stops_cannot_fill_the_disk(tmp_path: Path, serve: Serve) -> None:
+    class Endless(io.BytesIO):
+        sent = 0
+
+        def read(self, size: int | None = -1, /) -> bytes:
+            assert size is not None
+            self.sent += size
+            assert 0 <= size <= self.sent <= FILE.size + 1, "it reads more than it needs"
+            return b"x" * size
+
+    body = Endless()
+    serve({ADDRESS: (200, body, {})})
+    with pytest.raises(DataError, match=r"classes\.csv"):
+        obtain(FILE, tmp_path)
+    assert body.sent == FILE.size + 1
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_redirect_is_followed_to_https(tmp_path: Path, serve: Serve) -> None:
+    there = "https://storage.example.org/1"
+    asked = serve({ADDRESS: (302, b"", {"Location": there}), there: (200, CONTENT, {})})
+    assert obtain(FILE, tmp_path).read_bytes() == CONTENT
+    assert asked == [ADDRESS, there]
+
+
+@pytest.mark.parametrize("there", ["http://example.org/1", "ftp://example.org/1", "file:///etc/passwd"])
+def test_a_redirect_to_anything_else_is_refused(there: str, tmp_path: Path, serve: Serve) -> None:
+    serve({ADDRESS: (302, b"", {"Location": there})})
+    with pytest.raises(DataError, match=r"https://example\.org/classes\.csv cannot be downloaded"):
+        obtain(FILE, tmp_path)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_an_error_of_the_server_is_told_with_the_address(tmp_path: Path, serve: Serve) -> None:
+    serve({ADDRESS: (404, b"", {})})
+    with pytest.raises(DataError, match=r"https://example\.org/classes\.csv cannot be downloaded: .*404"):
+        obtain(FILE, tmp_path)
+
+
+def test_the_catalogue_takes_no_address_that_can_be_changed_on_the_way() -> None:
+    with pytest.raises(ValueError, match="url"):
+        RemoteFile(name="classes.csv", url="http://example.org/classes.csv", size=1)
+
+
+def test_a_file_that_nobody_has_seen_is_only_checked_by_its_size(tmp_path: Path, serve: Serve) -> None:
+    unseen = FILE.model_copy(update={"sha256": None})
+    serve({ADDRESS: (200, CONTENT[::-1], {})})
+    assert obtain(unseen, tmp_path).read_bytes() == CONTENT[::-1]
+    serve({ADDRESS: (200, CONTENT[1:], {})})
+    with pytest.raises(DataError, match=r"classes\.csv"):
+        obtain(unseen, tmp_path / "other")
