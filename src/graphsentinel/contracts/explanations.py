@@ -36,7 +36,8 @@ class Explanation:
     candidates: int  # with a single candidate every method looks perfect
     events: tuple[EventEffect, ...]  # from the largest effect to the smallest
     columns: tuple[ColumnEffect, ...]
-    counterfactual: tuple[int, ...] | None  # events whose removal takes the score below the threshold
+    # Events without which there would be no alert. None: there is none, or the history does not explain it.
+    counterfactual: tuple[int, ...] | None
     fidelity: Fidelity | None
     stability: float | None
     notes: tuple[str, ...] = ()
