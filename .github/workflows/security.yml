@@ -1,0 +1,29 @@
+name: Security
+
+on:
+  workflow_call: # from ci.yml, in every pull request
+  workflow_dispatch:
+  schedule:
+    - cron: "17 5 * * 1" # new faults are published although nothing changes here
+
+permissions:
+  contents: read
+
+jobs:
+  security:
+    name: Secrets, code, dependencies, licenses, workflows and image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # what a later commit removed can still be read
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.12.24
+      - run: make setup
+      - run: make security
+        env:
+          MAKEFLAGS: --keep-going # one fault does not hide the others
+          GH_TOKEN: ${{ github.token }} # zizmor asks GitHub where the actions come from
