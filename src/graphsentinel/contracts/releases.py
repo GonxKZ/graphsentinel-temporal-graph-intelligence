@@ -3,10 +3,10 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
-from typing import Annotated, Protocol
+from typing import Annotated, Protocol, Self
 
 import numpy as np
-from pydantic import Field, StringConstraints
+from pydantic import Field, StringConstraints, model_validator
 
 from graphsentinel.contracts.arrays import Floats
 from graphsentinel.contracts.events import Operation, Vocabulary
@@ -46,8 +46,8 @@ class ReviewPolicy(Strict):
 
 class TrainedOn(Strict):
     dataset: str
-    manifest_sha256: Sha256
-    until: date
+    manifest_sha256: Sha256 | None  # of the prepared files; None: the code of `commit` generates the data
+    until: date  # the last day that it learnt from
 
 
 class ReleaseManifest(Strict):
@@ -61,9 +61,15 @@ class ReleaseManifest(Strict):
     policy: ReviewPolicy
     signals: RiskSettings
     trained_on: TrainedOn
-    commit: Commit | None  # None: made outside a Git checkout, and nobody said from which commit
+    commit: Commit | None  # None: made with changes that are in no commit, or where nobody could tell it
     packages: Mapping[str, str]
     seeds: tuple[int, ...] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _complete(self) -> Self:
+        if len(self.seeds) != len(self.members):
+            raise ValueError("a release needs one seed for each member")
+        return self
 
 
 @dataclass(frozen=True, slots=True)

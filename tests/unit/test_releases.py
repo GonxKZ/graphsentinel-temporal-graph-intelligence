@@ -119,8 +119,8 @@ def test_a_detector_that_only_works_in_bulk_is_not_served(tmp_path: Path) -> Non
 
 
 def test_a_release_appears_whole_or_does_not_appear(tmp_path: Path) -> None:
-    with pytest.raises(ValidationError, match="seeds"):
-        write_release(tmp_path / "half", trained_members(LOG, 1), description(LOG, seeds=()))
+    with pytest.raises(ValidationError, match="one seed for each member"):
+        write_release(tmp_path / "half", trained_members(LOG, 1), description(LOG))
     assert list(tmp_path.iterdir()) == []
 
 
@@ -183,5 +183,5 @@ def test_seeds_that_disagree_about_the_alert_are_warned(release: Path) -> None:
 
 def test_the_reference_travels_with_the_release(tmp_path: Path) -> None:
     written = reference("usd", 0, 20)
-    write_release(tmp_path / "with", trained_members(LOG, 1), description(LOG), written)
+    write_release(tmp_path / "with", trained_members(LOG, 1), description(LOG, seeds=(0,)), written)
     assert ReleasedModel.open(tmp_path / "with").reference == written

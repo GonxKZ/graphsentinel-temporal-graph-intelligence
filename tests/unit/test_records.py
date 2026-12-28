@@ -50,6 +50,16 @@ def test_a_member_is_always_a_folder_of_the_release(member: str) -> None:
         ReleaseManifest.model_validate(manifest(members=(member,)))
 
 
+def test_every_member_was_trained_with_a_seed() -> None:
+    with pytest.raises(ValidationError, match="one seed for each member"):
+        ReleaseManifest.model_validate(manifest(seeds=(0, 1)))
+
+
+def test_generated_data_have_no_manifest() -> None:
+    generated = TrainedOn(dataset="synthetic_events", manifest_sha256=None, until=date(2023, 11, 21))
+    assert ReleaseManifest.model_validate(manifest(trained_on=generated)).trained_on == generated
+
+
 def test_a_release_made_outside_git_says_that_its_commit_is_unknown() -> None:
     assert ReleaseManifest.model_validate(manifest(commit=None)).commit is None
     with pytest.raises(ValidationError, match="commit"):

@@ -16,11 +16,11 @@ from graphsentinel.releases import write_release
 END = START + 7 * DAY  # the release learns until here
 
 
-def trained_members(log: EventLog, seeds: int = 2) -> list[Detector[Any]]:
+def trained_members(log: EventLog, seeds: int = 2, end: int = END) -> list[Detector[Any]]:
     spec = DETECTORS.load("event_boosting")
     members = [spec.build(spec.quick, Timing()) for _ in range(seeds)]
     for seed, member in enumerate(members):
-        member.fit(log.before(END), TrainingWindow(START + DAY, END, END), seed=seed)
+        member.fit(log.before(end), TrainingWindow(START + DAY, end, end), seed=seed)
     return members
 
 
@@ -38,8 +38,8 @@ def description(log: EventLog, **changes: object) -> dict[str, object]:
         "signals": RiskSettings(),
         "trained_on": TrainedOn(
             dataset="synthetic_events",
-            manifest_sha256="0" * 64,
-            until=datetime.fromtimestamp(END * 60, UTC).date(),
+            manifest_sha256=None,
+            until=datetime.fromtimestamp((END - 1) * 60, UTC).date(),
         ),
         "commit": None,
         "seeds": (0, 1),

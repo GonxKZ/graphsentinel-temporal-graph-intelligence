@@ -28,7 +28,7 @@ class ByAmount:
     @property
     def manifest(self) -> ReleaseManifest:
         made = ReleaseManifest.model_validate(
-            {**description(LOG), "members": ("member-0",), "files": {}, "packages": {}}
+            {**description(LOG, seeds=(0,)), "members": ("member-0",), "files": {}, "packages": {}}
         )
         policy = made.policy.model_copy(update={"threshold": self.threshold})
         return made.model_copy(update={"policy": policy})
