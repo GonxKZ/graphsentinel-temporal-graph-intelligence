@@ -97,10 +97,11 @@ venv = ".venv"
 [tool.pytest.ini_options]
 pythonpath = ["src", "."]
 testpaths = ["tests"]
-addopts = ["--strict-markers", "--strict-config", "-m", "not slow and not gpu"]
+addopts = ["--strict-markers", "--strict-config", "-m", "not slow and not gpu and not docker"]
 markers = [
   "slow: takes minutes; left out unless it is asked for with `-m slow`",
   "gpu: needs a CUDA device; left out unless it is asked for with `-m gpu`",
+  "docker: builds the image; left out unless it is asked for with `-m docker`",
 ]
 filterwarnings = [
   "error",

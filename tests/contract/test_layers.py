@@ -113,10 +113,16 @@ def test_what_the_rules_allow_is_not_named(tmp_path: Path) -> None:
     assert list(broken(tmp_path)) == []
 
 
-def test_serving_trees_never_loads_pytorch(tmp_path: Path) -> None:
+def test_serving_trees_never_loads_pytorch_and_talks_to_nobody(tmp_path: Path) -> None:
     log = synthetic_events(0, events=3000).log
     program = """
 import json, sys
+
+def refuse(event, _):
+    if event.startswith("socket."):
+        raise PermissionError(event)
+
+sys.addaudithook(refuse)
 from pathlib import Path
 from graphsentinel.contracts.events import Operation
 from graphsentinel.explain.occlusion import explain
