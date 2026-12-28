@@ -14,7 +14,7 @@ from tests.contract.test_workflows import WORKFLOWS
 from tests.support.repository import ROOT
 
 
-def spanish(value: float, digits: int = 0) -> str:
+def spanish(value: float | np.int_, digits: int = 0) -> str:
     return f"{value:,.{digits}f}".translate(str.maketrans(",.", ".,"))
 
 
