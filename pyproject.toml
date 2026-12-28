@@ -16,6 +16,9 @@ dependencies = [
   "pydantic==2.14.4",
 ]
 
+[project.scripts]
+graphsentinel = "graphsentinel.cli:main"
+
 [project.urls]
 Repository = "https://github.com/GonxKZ/graphsentinel-temporal-graph-intelligence"
 
