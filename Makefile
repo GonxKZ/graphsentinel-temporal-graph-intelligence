@@ -83,7 +83,7 @@ advisories: ## Look for known faults in what is installed, and for unsafe settin
 	  --no-hashes | sed 's/+cpu//' > build/requirements.txt
 	sed -n 's/^  - id: \(CVE-.*\)/--ignore-vuln \1/p' .github/trivyignore.yaml | \
 	  xargs $(RUN) pip-audit --strict --no-deps --disable-pip --requirement build/requirements.txt
-	$(TRIVY) fs --quiet --scanners vuln,misconfig --include-dev-deps --skip-dirs .venv --exit-code 1 .
+	$(TRIVY) fs --quiet --table-mode detailed --scanners vuln,misconfig --include-dev-deps --skip-dirs .venv --exit-code 1 .
 
 .PHONY: licenses
 licenses: ## Look for licenses that nobody has read
@@ -100,5 +100,5 @@ workflows: ## Look for faults in the workflows and in the Dockerfile
 image-advisories: image ## Look for known faults in the image, if somebody has fixed them
 	mkdir -p build
 	docker save --output build/image.tar graphsentinel
-	$(TRIVY) image --quiet --ignore-unfixed --exit-code 1 --input build/image.tar
+	$(TRIVY) image --quiet --table-mode detailed --ignore-unfixed --exit-code 1 --input build/image.tar
 	rm build/image.tar

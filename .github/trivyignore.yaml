@@ -1,7 +1,7 @@
 # What somebody has read and accepted, with its reason. Past its date the CI fails, and it has to be read again.
 vulnerabilities:
   - id: CVE-2026-137940
-    expired_at: 2027-03-31
+    expired_at: 2027-01-31
     statement: >-
-      Pillow comes with Matplotlib, which draws the figures. The fault is in ImageMath, which nothing here calls, and
-      no version corrects it yet.
+      Pillow comes with Matplotlib, which draws the figures. The fault is in ImageMath, which nothing here calls.
+      Pillow 13.1.0, expected on 2 January 2027, corrects it.
