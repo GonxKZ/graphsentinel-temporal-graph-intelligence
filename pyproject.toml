@@ -51,7 +51,7 @@ figures = ["matplotlib==3.11.2"]
 security = ["bandit==1.9.4", "pip-audit==2.10.1", "pip-licenses==6.0.2", "zizmor==1.33.1"]
 
 [build-system]
-requires = ["uv_build>=0.12.16,<0.13"]
+requires = ["uv_build>=0.12.16,<0.15"]
 build-backend = "uv_build"
 
 [tool.uv]
