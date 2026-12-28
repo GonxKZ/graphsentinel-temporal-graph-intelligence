@@ -10,7 +10,7 @@ from graphsentinel.contracts.arrays import Ints
 from graphsentinel.contracts.events import EventLog
 from graphsentinel.graph.memory import AccountIndex
 from graphsentinel.graph.trees import EventTree, Pick, TemporalIndex, tree_from_view
-from tests.support.worlds import TIMINGS, altered, some_targets, tangled_log
+from tests.support.worlds import TIMINGS, beyond, some_targets, tangled_log
 
 
 def same(first: EventTree, second: EventTree) -> bool:
@@ -57,15 +57,20 @@ def test_many_trees_at_once_are_the_same_as_one_by_one() -> None:
 
 
 @pytest.mark.parametrize("pick", ["latest", "uniform"])
-def test_nothing_from_the_cut_onwards_moves_a_tree(pick: Pick) -> None:
-    log, cut = tangled_log(2), int(np.median(tangled_log(2).time))
-    accounts = torch.as_tensor(ends(log, some_targets(log, 1, 50)).flatten())
-    cuts = torch.full((len(accounts),), cut)
-    trees = [
-        TemporalIndex(seen).tree(accounts, cuts, (5, 5), pick, torch.Generator().manual_seed(0))
-        for seen in (log, altered(log, log.time >= cut))
-    ]
-    assert same(*trees)
+@pytest.mark.parametrize("name", TIMINGS)
+def test_nothing_from_the_cut_onwards_moves_a_tree(name: str, pick: Pick) -> None:
+    log, timing = tangled_log(2), TIMINGS[name]
+    for target in some_targets(log, 1, 25).tolist():
+        accounts = torch.as_tensor(ends(log, np.array([target]))[0])
+        cut = torch.as_tensor(timing.cuts(log.time[[target, target]]))
+        other = beyond(log, timing, target)
+        assert isinstance(other, EventLog)
+        # At close the target is in the past, and the index does not leave it out: both see it.
+        trees = [
+            TemporalIndex(seen).tree(accounts, cut, (5, 5), pick, torch.Generator().manual_seed(0))
+            for seen in (log, other)
+        ]
+        assert same(*trees)
 
 
 def test_a_sample_takes_each_visible_event_with_the_same_probability() -> None:

@@ -3,10 +3,11 @@
 import numpy as np
 import pytest
 
+from graphsentinel.contracts.events import EventLog
 from graphsentinel.graph.columns import DAY, WEEK, HistoryColumns
 from graphsentinel.graph.history import history_table
 from graphsentinel.graph.memory import AccountIndex
-from tests.support.worlds import TIMINGS, altered, some_targets, tangled_log
+from tests.support.worlds import TIMINGS, beyond, some_targets, tangled_log
 
 
 @pytest.mark.parametrize("name", TIMINGS)
@@ -35,14 +36,13 @@ def test_a_shorter_log_gives_the_same_rows(name: str) -> None:
 
 @pytest.mark.parametrize("name", TIMINGS)
 def test_nothing_from_the_cut_onwards_moves_a_row(name: str) -> None:
-    log, columns = tangled_log(2), HistoryColumns()
-    for target in some_targets(log, seed=1, count=25):
-        one = np.array([target])
-        cut = TIMINGS[name].cuts(log.time[one])
-        later = log.time >= cut
-        later[target] = False  # what the operation says about itself is known
-        other = history_table(altered(log, later), one, columns, cut)
-        np.testing.assert_array_equal(history_table(log, one, columns, cut), other)
+    log, columns, timing = tangled_log(2), HistoryColumns(), TIMINGS[name]
+    for target in some_targets(log, seed=1, count=25).tolist():
+        one, other = np.array([target]), beyond(log, timing, target)
+        assert isinstance(other, EventLog)
+        cut = timing.cuts(log.time[one])
+        row = history_table(log, one, columns, cut)
+        np.testing.assert_array_equal(history_table(other, one, columns, cut), row)
 
 
 def test_no_targets_give_an_empty_table() -> None:

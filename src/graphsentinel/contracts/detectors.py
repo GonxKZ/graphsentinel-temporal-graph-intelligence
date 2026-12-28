@@ -60,7 +60,11 @@ class OnlineDetector(Protocol):
         ...
 
     def contributions(self, operation: Operation, view: HistoryView) -> Mapping[str, float]:
-        """Return how much each input adds to the logit. For trees, exact Shapley values."""
+        """Return how much each input adds to the logit, on top of what `base` says before looking at any.
+
+        All of them add up to the logit: with trees they are exact Shapley values, and with a
+        network they come from an integral that may leave out up to 1 % of the difference.
+        """
         ...
 
 

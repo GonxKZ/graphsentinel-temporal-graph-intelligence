@@ -10,8 +10,8 @@ def git(*arguments: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["git", *arguments], cwd=ROOT, capture_output=True, text=True, check=False)
 
 
-def tracked(*patterns: str) -> set[str]:
-    """Return the files that Git holds, relative to the root of the repository."""
-    listed = git("ls-files", "-z", "--", *patterns)
+def held(*patterns: str) -> set[str]:
+    """Return the files that Git holds or would take, relative to the root: all but the ignored ones."""
+    listed = git("ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *patterns)
     assert listed.returncode == 0, listed.stderr
     return set(listed.stdout.split("\0")) - {""}

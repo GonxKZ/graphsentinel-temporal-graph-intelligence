@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.support.repository import ROOT, git, tracked
+from tests.support.repository import ROOT, git, held
 
 
 @pytest.mark.parametrize(
@@ -23,10 +23,10 @@ def test_only_the_data_folder_of_the_root_is_ignored(path: str, ignored: bool) -
     assert (git("check-ignore", "--no-index", "--quiet", path).returncode == 0) is ignored
 
 
-def test_git_holds_every_module() -> None:
+def test_git_ignores_no_module() -> None:
     package = ROOT / "src" / "graphsentinel"
     on_disk = {path.relative_to(ROOT).as_posix() for path in package.rglob("*.py")}
-    assert on_disk == {path for path in tracked("src/graphsentinel") if path.endswith(".py")}
+    assert on_disk == {path for path in held("src/graphsentinel") if path.endswith(".py")}
 
 
 def test_the_built_package_carries_what_git_holds(tmp_path: Path) -> None:
@@ -35,4 +35,4 @@ def test_the_built_package_carries_what_git_holds(tmp_path: Path) -> None:
     with zipfile.ZipFile(wheel) as archive:
         carried = {name for name in archive.namelist() if name.startswith("graphsentinel/")}
     files = {name for name in carried if not name.endswith("/")}
-    assert files == {path.removeprefix("src/") for path in tracked("src/graphsentinel")}
+    assert files == {path.removeprefix("src/") for path in held("src/graphsentinel")}

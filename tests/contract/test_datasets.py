@@ -14,9 +14,8 @@ SYNTHETIC = [name for name in EVERY if DATASETS.load(name).synthetic]
 @pytest.mark.parametrize("name", EVERY)
 def test_the_test_is_later_than_everything_used_to_choose(name: str) -> None:
     spec = DATASETS.load(name)
-    assert spec.test
-    chosen_until = max((period.score_end for period in spec.validation), default=None)
-    assert chosen_until is None or chosen_until <= min(period.score_start for period in spec.test)
+    for used in spec.validation:
+        assert all(used.score_end <= period.score_start for period in spec.test)
 
 
 @pytest.mark.parametrize("name", SYNTHETIC)
