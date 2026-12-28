@@ -2,36 +2,38 @@
 __pycache__/
 *.py[cod]
 *.egg-info/
-.venv/
-.pytest_cache/
-.ruff_cache/
-.hypothesis/
-.coverage
-htmlcov/
+/.venv/
+/.pytest_cache/
+/.ruff_cache/
+/.hypothesis/
+/.coverage
+/coverage.xml
+/htmlcov/
 
 # Builds
-build/
-dist/
-cmake-build-*/
-*.so
-*.o
-compile_commands.json
+/build/
+/dist/
 
-# Data, checkpoints and run output stay out of Git
-data/
-artifacts/
-checkpoints/
-mlruns/
+# Data, trained models and run output stay out of Git. These folders are anchored to the
+# root: `data/` alone would also hide `src/graphsentinel/data/`, which is code.
+/data/
+/artifacts/
+/checkpoints/
+/runs/
 *.ckpt
-*.pt
+*.npz
 *.onnx
-*.safetensors
 *.parquet
+*.pt
+*.safetensors
+*.sqlite3
+*.ubj
 
 # Secrets and local settings
 .env
 .env.*
 !.env.example
+/secrets/
 
 # Editors and systems
 .idea/
