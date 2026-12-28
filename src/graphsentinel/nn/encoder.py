@@ -29,7 +29,9 @@ class TransactionEncoder(Encoder):
         super().__init__()
         spec, places = LAYERS.load(params.layer), range(params.layers)
         self.hidden = params.hidden
+        self.hops = params.layers if spec.edges else 0  # how far the vector of a transaction can see
         self.both_ways = both_ways and spec.edges
+        self.counts = spec.counts
         self.residual = params.residual
         self.start = nn.Linear(columns, params.hidden)
         self.enter = nn.ModuleList(spec.build(params.hidden) for _ in places)
@@ -40,10 +42,13 @@ class TransactionEncoder(Encoder):
     def states(self, graph: GraphTensors) -> list[Tensor]:
         """Return the vectors of all the transactions after each layer."""
         h, found = functional.relu(self.start(graph.columns)), list[Tensor]()
+        entering, leaving = (graph.spent, graph.spender), (graph.spender, graph.spent)
+        if self.counts and graph.left_out is not None:
+            entering, leaving = (*entering, graph.left_out[:, 0]), (*leaving, graph.left_out[:, 1])
         for place, norm in enumerate(self.norms):
-            read: Tensor = self.enter[place](h, graph.spent, graph.spender)
+            read: Tensor = self.enter[place](h, *entering)
             if self.both_ways:
-                read = read + self.leave[place](h, graph.spender, graph.spent)
+                read = read + self.leave[place](h, *leaving)
             new: Tensor = self.dropout(functional.relu(norm(read)))
             h = h + new if self.residual else new
             found.append(h)

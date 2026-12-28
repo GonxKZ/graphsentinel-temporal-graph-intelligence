@@ -12,12 +12,13 @@ class Normalised(nn.Module):
         super().__init__()
         self.sum = _pyg.weighted_sum(size)
 
-    def forward(self, h: Tensor, source: Tensor, target: Tensor) -> Tensor:
+    def forward(self, h: Tensor, source: Tensor, target: Tensor, left_out: Tensor | None = None) -> Tensor:
         itself = torch.arange(len(h), device=h.device)
-        scale = (torch.bincount(target, minlength=len(h)) + 1).to(h.dtype).rsqrt()
+        degree = torch.bincount(target, minlength=len(h)) + (0 if left_out is None else left_out)
+        scale = (1 + degree).to(h.dtype).rsqrt()
         source, target = torch.cat([source, itself]), torch.cat([target, itself])
         found: Tensor = self.sum(h, source, target, scale[source] * scale[target])
         return found
 
 
-LAYER = LayerSpec(Normalised)
+LAYER = LayerSpec(Normalised, counts=True)
