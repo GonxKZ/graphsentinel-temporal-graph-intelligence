@@ -2,23 +2,26 @@
 
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Final
 
 from graphsentinel.contracts.datasets import DatasetSpec, LoadOptions, Publication
 from graphsentinel.contracts.events import EventLog, RawOperations, Truth
 from graphsentinel.contracts.timing import Period
 from graphsentinel.data.synthetic import DAY, START, raw_operations, synthetic_events
 
+SEED: Final = 9  # the first one that gives ten known illicit operations, or more, to every window
+
 
 def _load(_: LoadOptions) -> EventLog:
-    return synthetic_events(1).log
+    return synthetic_events(SEED).log
 
 
 def _truth(_: Path) -> Truth:
-    return synthetic_events(1).truth
+    return synthetic_events(SEED).truth
 
 
 def _raw(_: Path, until: int) -> Iterator[RawOperations]:
-    data = synthetic_events(1)
+    data = synthetic_events(SEED)
     chosen = data.log.between(START, until)
     for start in range(0, len(chosen), 5000):
         yield raw_operations(data, chosen[start : start + 5000])

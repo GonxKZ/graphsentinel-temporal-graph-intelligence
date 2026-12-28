@@ -8,6 +8,7 @@ import pytest
 
 from graphsentinel.components import DATASETS
 from graphsentinel.contracts.arrays import Ints
+from graphsentinel.data.sources.synthetic_events import SEED
 from graphsentinel.data.synthetic import (
     DAY,
     SHAPES,
@@ -17,7 +18,7 @@ from graphsentinel.data.synthetic import (
     synthetic_transactions,
 )
 
-DATA = synthetic_events(1)
+DATA = synthetic_events(SEED)
 
 
 def columns(data: SyntheticEvents) -> dict[str, Ints]:
@@ -26,7 +27,7 @@ def columns(data: SyntheticEvents) -> dict[str, Ints]:
 
 
 def test_the_seed_decides_every_operation() -> None:
-    again, other = columns(synthetic_events(1)), columns(synthetic_events(2))
+    again, other = columns(synthetic_events(SEED)), columns(synthetic_events(SEED + 1))
     assert all(np.array_equal(value, again[name]) for name, value in columns(DATA).items())
     assert not np.array_equal(DATA.log.payer[:100], other["payer"][:100])
 

@@ -19,7 +19,7 @@ def test_the_test_is_later_than_everything_used_to_choose(name: str) -> None:
 
 
 @pytest.mark.parametrize("name", SYNTHETIC)
-def test_every_window_has_both_classes_to_learn_from_and_to_judge(name: str) -> None:
+def test_every_window_has_enough_cases_to_learn_from_and_to_judge(name: str) -> None:
     spec = DATASETS.load(name)
     world = spec.load(LoadOptions(root=Path()))
     assert isinstance(world, spec.world)
@@ -29,4 +29,4 @@ def test_every_window_has_both_classes_to_learn_from_and_to_judge(name: str) -> 
             (period.score_start, period.score_end),
         ):
             illicit = world.labels.select(world.between(start, end))[1]
-            assert 0 < illicit.sum() < len(illicit)
+            assert 10 <= illicit.sum() < len(illicit) / 2
