@@ -74,7 +74,7 @@ FAULTS = {
     def _rows(self, data, targets):  # looks at the rest of its own minute
         return history_table(data, targets, self._columns, self._timing.cuts(data.time[targets]) + 1)
 """,
-        {SEEING, SERVING},
+        {SEEING},
     ),
     "planted_forgetful": (
         """
@@ -99,6 +99,10 @@ FAULTS = {
         {SERVING},
     ),
 }
+
+
+# This one breaks only if some operation of that test shares its minute with another of its accounts.
+BY_CHANCE = {"planted_same_minute": {SERVING}}
 
 
 @pytest.fixture(scope="module")
@@ -127,7 +131,7 @@ def test_each_fault_breaks_the_rule_it_ignores(planted: tuple[list[str], list[st
         verdict, _, test = line.partition(" ")
         if verdict in said and f"[{name}-" in test:
             said[verdict].add(test.split("::")[1].split("[")[0])
-    assert said["FAILED"] == FAULTS[name][1]
+    assert said["FAILED"] - BY_CHANCE.get(name, set[str]()) == FAULTS[name][1]
     assert said["PASSED"] | said["FAILED"] == {LEARNING, SEEING, MISSING, SAVING, SERVING}
 
 
