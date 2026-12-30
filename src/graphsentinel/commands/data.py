@@ -17,12 +17,16 @@ if TYPE_CHECKING:
     from graphsentinel.contracts.datasets import AnyDatasetSpec
 
 HELP = "List the data sets, turn their original files into tables and check that nothing has changed."
-# How much memory a conversion takes, in times the size of the file with the operations: 2.0 GB with the
-# 476 MB of HI-Small, and 2.6 GB with the 650 MB of LI-Small.
-MEMORY: Final = 4.2
+# How much memory a conversion takes, in times the size of the file with the operations: 2.1 GB with the
+# 476 MB of HI-Small, and 2.8 GB with the 650 MB of LI-Small.
+MEMORY: Final = 4.5
 
 
 def configure(parser: argparse.ArgumentParser) -> None:
+    parser.epilog = (
+        "Everything stays in the folder that GRAPHSENTINEL_DATA names, or in `data`: the original files in "
+        "`downloads`, and what is made of them in `tables`."
+    )
     actions = parser.add_subparsers(required=True, metavar="action")
     listing = actions.add_parser("list", help="say which are prepared and what may be published of each one")
     listing.set_defaults(action=_list, names=[])
@@ -83,7 +87,7 @@ def _prepare(root: Path, names: Sequence[str]) -> None:
     for name, prepare in chosen.items():
         prepare(root / "downloads", root / "tables")
         counts = tables.manifest(root / "tables" / name).counts
-        print(f"{name}: {', '.join(f'{count:,} {what}' for what, count in counts.items())}")
+        print(f"{name}: {'; '.join(f'{what} {count:,}' for what, count in counts.items())}")
 
 
 def _preparation(name: str) -> Callable[[Path, Path], None]:

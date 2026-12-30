@@ -121,8 +121,8 @@ def load(options: LoadOptions, columns: Sequence[str] | None = None) -> Transact
     later = [name for name in columns if known[name].available == "retrospective"]
     if later and not options.retrospective:
         raise DataError(
-            f"{', '.join(later)} cannot be used: Elliptic computed it with what happened after each "
-            "transaction. Only `retrospective=True` gives it, and that marks every result"
+            f"{', '.join(later)} cannot be used: Elliptic computed such columns with what happened after "
+            "each transaction. Only `retrospective=True` gives them, and that marks every result"
         )
     folder = options.root / NAME
     now = [name for name in columns if name not in later]

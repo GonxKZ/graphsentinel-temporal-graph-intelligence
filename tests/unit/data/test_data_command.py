@@ -55,10 +55,10 @@ def test_preparing_leaves_tables_and_says_what_is_in_them(
 ) -> None:
     assert main(["data", "prepare", "elliptic", "ibm_hi_small"]) == 0
     told = capsys.readouterr().out
-    assert _line(told, "elliptic").startswith("elliptic: 60 transactions, ")
+    assert _line(told, "elliptic").startswith("elliptic: transactions 60; ")
     # 300 at random, one for each currency, a repeated one and the six crimes, of twelve, before the end.
-    assert _line(told, "ibm_hi_small").startswith("ibm_hi_small: 309 operations, ")
-    assert "6 operations set aside" in _line(told, "ibm_hi_small")
+    assert _line(told, "ibm_hi_small").startswith("ibm_hi_small: operations 309; ")
+    assert "operations set aside 6" in _line(told, "ibm_hi_small")
     assert {folder.name for folder in (data / "tables").iterdir()} == {"elliptic", "ibm_hi_small"}
 
 
@@ -91,7 +91,7 @@ def test_a_variant_that_nobody_has_tried_is_prepared_with_a_warning(
     assert main(["data", "prepare", "ibm_hi_medium"]) == 0
     told = capsys.readouterr()
     assert "Nobody has tried ibm_hi_medium" in told.err
-    assert "ibm_hi_medium: 309 operations" in told.out
+    assert "ibm_hi_medium: operations 309" in told.out
 
 
 @pytest.mark.parametrize("name", ["coins/classes.csv.zip", "bank/accounts.csv"])
