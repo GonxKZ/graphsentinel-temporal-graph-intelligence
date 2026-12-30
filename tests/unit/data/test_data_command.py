@@ -1,5 +1,6 @@
 """`graphsentinel data`: what there is, how the tables are made and whether something has changed."""
 
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
@@ -173,6 +174,31 @@ def test_nothing_is_deleted_when_one_of_the_names_cannot_be_verified(
     assert main(["data", "verify", "elliptic", "ibm_hi_small"]) == 1
     assert "ibm_hi_small has no tables yet" in capsys.readouterr().err
     assert path.exists()
+
+
+def test_what_was_deleted_is_told_although_the_next_file_cannot_be_read(
+    data: Path, capsys: pytest.CaptureFixture[str], caplog: pytest.LogCaptureFixture
+) -> None:
+    main(["data", "prepare", "elliptic"])
+    originals = data / "downloads" / "coins"
+    changed, unreadable = originals / "features.csv.zip", originals / "classes.csv.zip"
+    changed.write_bytes(b"?")
+    unreadable.unlink()
+    unreadable.mkdir()
+    capsys.readouterr()
+    assert main(["data", "verify"]) == 1
+    assert not changed.exists()
+    assert f"Deleting {changed}: it has changed" in caplog.messages
+    assert str(unreadable) in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("order", [["list"], ["prepare", "elliptic"], ["verify", "elliptic"]], ids=" ".join)
+def test_a_folder_that_cannot_be_used_ends_with_a_message(
+    order: Sequence[str], data: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (data / "tables").write_bytes(b"")
+    assert main(["data", *order]) == 1
+    assert str(data / "tables") in capsys.readouterr().err
 
 
 def test_there_can_be_nothing_to_verify(capsys: pytest.CaptureFixture[str]) -> None:

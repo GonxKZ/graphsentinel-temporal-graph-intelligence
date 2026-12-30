@@ -46,7 +46,10 @@ def run(options: argparse.Namespace) -> int:
     from graphsentinel.settings import data_root
 
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    options.action(data_root(), options.names)
+    try:
+        options.action(data_root(), options.names)
+    except OSError as error:  # a folder without permission, for example
+        raise UserError(str(error)) from error
     return 0
 
 

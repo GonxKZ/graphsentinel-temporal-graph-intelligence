@@ -34,17 +34,17 @@ def prepare(
     folder: Path, downloads: Path, files: Sequence[RemoteFile], convert: Callable[..., Converted]
 ) -> None:
     """Convert these files into the tables of the folder, unless it already holds what they give."""
-    if _comes_from(folder, files):
-        _logger.info("%s was already prepared", folder.name)
-        return
-    paths = [obtain(file, downloads) for file in files]
-    _logger.info("Converting %s", folder.name)
     try:
+        if _comes_from(folder, files):
+            _logger.info("%s was already prepared", folder.name)
+            return
+        paths = [obtain(file, downloads) for file in files]
+        _logger.info("Converting %s", folder.name)
         frames, counts = convert(*paths)
-    except (PolarsError, UnicodeError) as error:
-        raise DataError(f"{folder.name} cannot be converted: {error}") from error
-    sources = {file.path: file.sha256 or digest(path) for file, path in zip(files, paths, strict=True)}
-    write(folder, frames, sources=sources, counts=counts)
+        sources = {file.path: file.sha256 or digest(path) for file, path in zip(files, paths, strict=True)}
+        write(folder, frames, sources=sources, counts=counts)
+    except (OSError, PolarsError, UnicodeError) as error:  # with a full disk, Polars raises one of its own
+        raise DataError(f"{folder.name} cannot be prepared: {error}") from error
 
 
 def _comes_from(folder: Path, files: Sequence[RemoteFile]) -> bool:

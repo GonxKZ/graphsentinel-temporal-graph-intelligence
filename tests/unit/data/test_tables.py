@@ -1,6 +1,7 @@
 """Converted tables arrive whole or not at all, and they say which files they come from."""
 
 import json
+import shutil
 from hashlib import sha256
 from pathlib import Path
 
@@ -181,6 +182,30 @@ def test_the_manifest_names_the_content_of_a_file_that_nobody_had_seen(tmp_path:
 def test_a_file_that_cannot_be_converted_leaves_nothing_behind(content: bytes, tmp_path: Path) -> None:
     conversion = Conversion(tmp_path)
     conversion.original.write_bytes(content)
-    with pytest.raises(DataError, match="invented cannot be converted"):
+    with pytest.raises(DataError, match="invented cannot be prepared"):
         conversion.prepare(ORIGINAL.model_copy(update={"sha256": None}))
     assert not conversion.folder.exists()
+
+
+@pytest.mark.parametrize("part", ["downloads", "tables"])
+def test_a_folder_that_cannot_be_used_is_told(part: str, tmp_path: Path) -> None:
+    conversion = Conversion(tmp_path)
+    shutil.rmtree(conversion.downloads)
+    (tmp_path / part).write_bytes(b"")  # with a file in its place nobody can write there, not even root
+    with pytest.raises(DataError, match=rf"invented cannot be prepared: .*{part}"):
+        conversion.prepare()
+
+
+def test_a_full_disk_is_told_and_leaves_nothing_behind(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write = pl.DataFrame.write_parquet
+
+    def on_a_full_disk(frame: pl.DataFrame, _: Path) -> None:
+        write(frame, "/dev/full")  # whatever is written there answers that there is no space
+
+    monkeypatch.setattr(pl.DataFrame, "write_parquet", on_a_full_disk)
+    conversion = Conversion(tmp_path)
+    with pytest.raises(DataError, match=r"invented cannot be prepared: .*No space left"):
+        conversion.prepare()
+    assert list(conversion.folder.parent.iterdir()) == []
