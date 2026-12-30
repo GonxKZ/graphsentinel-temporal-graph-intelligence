@@ -22,6 +22,10 @@ type Page = tuple[int, bytes | BinaryIO, Mapping[str, str]]
 type Serve = Callable[[Mapping[str, Page]], list[str]]
 
 
+class Answer(addinfourl):
+    msg = "said by the test"  # what `urllib` tells of an error
+
+
 @pytest.fixture
 def serve(monkeypatch: pytest.MonkeyPatch) -> Serve:
     """Stand for the network, and only for it: what comes from an address, and the addresses asked for."""
@@ -36,9 +40,7 @@ def serve(monkeypatch: pytest.MonkeyPatch) -> Serve:
             for name, value in headers.items():
                 message[name] = value
             content = io.BytesIO(body) if isinstance(body, bytes) else body
-            found = addinfourl(content, message, request.full_url, code)
-            found.msg = "said by the test"  # pyright: ignore[reportAttributeAccessIssue]
-            return found
+            return Answer(content, message, request.full_url, code)
 
         monkeypatch.setattr(HTTPSHandler, "https_open", answer)
         return asked

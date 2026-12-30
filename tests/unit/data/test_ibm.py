@@ -71,14 +71,6 @@ def prepare(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Prepare:
     return run
 
 
-def test_a_currency_that_is_never_exchanged_for_dollars_has_no_price(prepare: Prepare) -> None:
-    yen = Currency(name="Yen", minor_units=100, usd_cents=None)
-    vocabulary = FEW.model_copy(update={"currencies": (*FEW.currencies, yen)})
-    row = "2022/09/03 00:00,0010,A00000001,0020,B00000001,7.00,Yen,7.00,Yen,Cash,0"
-    log = _load(prepare(replace(BY_HAND, operations=(*BY_HAND.operations, row)), vocabulary))
-    assert log.usd_cents.tolist() == [1_000_000, 1_000_000, -1, 6, 150]
-
-
 def _load(tables: Path) -> EventLog:
     return ibm.load(NAME, LoadOptions(tables))
 
@@ -289,3 +281,11 @@ def test_the_rates_come_only_from_the_first_four_days(prepare: Prepare) -> None:
     later = "2022/09/06 10:00,0010,A00000001,0020,B00000001,1000000.00,US Dollar,2000000.00,Euro,Wire,0"
     log = _load(prepare(replace(BY_HAND, operations=(*BY_HAND.operations, later))))
     assert log.usd_cents.max() == 400_000_000
+
+
+def test_a_currency_that_is_never_exchanged_for_dollars_has_no_price(prepare: Prepare) -> None:
+    yen = Currency(name="Yen", minor_units=100, usd_cents=None)
+    vocabulary = FEW.model_copy(update={"currencies": (*FEW.currencies, yen)})
+    row = "2022/09/03 00:00,0010,A00000001,0020,B00000001,7.00,Yen,7.00,Yen,Cash,0"
+    log = _load(prepare(replace(BY_HAND, operations=(*BY_HAND.operations, row)), vocabulary))
+    assert log.usd_cents.tolist() == [1_000_000, 1_000_000, -1, 6, 150]
