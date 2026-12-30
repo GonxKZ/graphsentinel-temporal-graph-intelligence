@@ -5,10 +5,11 @@ import os
 import subprocess
 import time
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 from pathlib import Path
 from secrets import token_hex
-from threading import Thread
+from threading import Barrier, Thread
 from typing import Any
 
 import httpx
@@ -24,6 +25,7 @@ pytestmark = pytest.mark.docker
 
 STORE = "/data/store/service.sqlite3"
 RELEASE = "/data/releases/synthetic"
+CROWD = 40  # the threads that the requests have. With four cores, fewer could fit under the limit
 
 
 class Composed:
@@ -130,6 +132,20 @@ def test_nothing_is_missing_after_somebody_kills_it(composed: Composed) -> None:
         assert (repeated.status_code, repeated.json()["version"]) == (200, 1)
     told = composed.order("exec", "-T", "service", "graphsentinel", "store", "verify", STORE)
     assert "Decisions, as they were sealed: 1." in told
+
+
+def test_it_attends_as_many_at_once_as_it_can(composed: Composed) -> None:
+    """XGBoost would keep a team of threads for each one, and a container can only have so many."""
+    one, ready = next(operations()), Barrier(CROWD)
+
+    def send(number: int) -> int:
+        ready.wait()
+        return client.post("/v1/transactions", json={**one, "tx_id": f"at-once-{number}"}).status_code
+
+    with composed.client("ingest") as client, ThreadPoolExecutor(CROWD) as senders:
+        assert list(senders.map(send, range(CROWD))) == [201] * CROWD
+    order = ["docker", "inspect", "--format", "{{.RestartCount}}", composed.order("ps", "--quiet", "service")]
+    assert subprocess.run(order, capture_output=True, text=True, check=True).stdout.strip() == "0"
 
 
 def test_it_can_only_write_where_its_data_are(composed: Composed) -> None:

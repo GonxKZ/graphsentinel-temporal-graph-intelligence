@@ -1,6 +1,7 @@
 """`graphsentinel serve` as a process: what it needs, what it writes and how it ends."""
 
 import json
+import os
 import re
 import signal
 import subprocess
@@ -73,10 +74,17 @@ def test_it_serves_until_it_is_told_to_stop(
     assert sorted(path.name for path in Path("store").iterdir()) == ["service.sqlite3"]  # it was closed
 
 
-def test_what_is_missing_is_told_in_one_line(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+@pytest.mark.parametrize("threads", [None, "3"])
+def test_what_is_missing_is_told_in_one_line(
+    threads: str | None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("OMP_NUM_THREADS", threads or "")
+    if threads is None:
+        monkeypatch.delenv("OMP_NUM_THREADS")
     (tmp_path / "service.toml").write_text(SETTINGS)
     assert main(["serve", "--config", str(tmp_path / "service.toml")]) == 1
     assert capsys.readouterr().err.startswith("graphsentinel: release/manifest.json cannot be read")
+    assert os.environ["OMP_NUM_THREADS"] == (threads or "1")  # those of XGBoost, unless somebody chooses
 
 
 @pytest.mark.parametrize(

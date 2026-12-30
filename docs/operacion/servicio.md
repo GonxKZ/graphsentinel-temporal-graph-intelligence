@@ -216,7 +216,7 @@ Habla HTTP sin cifrar y no limita cuántas peticiones acepta. Antes de abrirlo a
 
 ## Lo que se ha probado y lo que no
 
-En cada cambio, el CI mata el proceso veinticinco veces a media escritura, y también el contenedor: ninguna respuesta que se hubiera dado se pierde. Envía 1.500 operaciones en desorden y vuelve a leer lo que vio cada una. Lanza doce decisiones a la vez sobre un caso, y vale una. Y recorre todas las rutas con entradas absurdas sin conseguir un error 500.
+En cada cambio, el CI mata el proceso veinticinco veces a media escritura, y también el contenedor: ninguna respuesta que se hubiera dado se pierde. Envía 1.500 operaciones en desorden y vuelve a leer lo que vio cada una. Manda al contenedor cuarenta operaciones a la vez, las que puede atender. Lanza doce decisiones a la vez sobre un caso, y vale una. Y recorre todas las rutas con entradas absurdas sin conseguir un error 500.
 
 No hemos medido:
 
