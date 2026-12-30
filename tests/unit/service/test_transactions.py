@@ -180,6 +180,21 @@ def test_the_explanation_of_an_alert_is_ready_before_anybody_asks(store: Store) 
         assert model.asked == asked
 
 
+def test_a_case_that_is_opened_when_somebody_asks_again_is_explained_too(store: Store) -> None:
+    """The first analysis opens it, and the request has asked for the second one."""
+    model, close = toy(), toy(model_version="toy-close", timing=Timing(moment=Moment.CLOSE, delay=10))
+    with serving(store, model, close) as service:
+        model.fails = True
+        assert service.ask("sender", "POST", "/v1/transactions", json=body(0.6)).status_code == 503
+        model.fails = False
+        service.send(body(0.1, "t-2", minute=5))
+        again = service.ask("sender", "POST", "/v1/transactions/t-1/analyses", json={"moment": "close"})
+        assert (again.status_code, again.json()["model_version"]) == (201, "toy-close")
+        (case,) = service.read("reviewer", "/v1/cases")["cases"]
+        assert case["analysis_id"] < again.json()["analysis_id"]
+        wait_until(lambda: _explained(store, case["analysis_id"]), "nobody has explained the case")
+
+
 @pytest.mark.parametrize(("who", "path"), [("reader", "/v1/transactions/t-{}"), ("reviewer", "/v1/cases/{}")])
 def test_whoever_waits_for_an_explanation_does_not_stop_the_others(
     who: str, path: str, store: Store, monkeypatch: pytest.MonkeyPatch

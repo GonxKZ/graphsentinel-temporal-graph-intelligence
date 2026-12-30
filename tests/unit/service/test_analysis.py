@@ -21,7 +21,16 @@ from graphsentinel.service.analysis import Analyst, Answer
 from graphsentinel.service.logs import JsonLines
 from graphsentinel.service.problems import Problem
 from graphsentinel.signals.risk import account_risk, relation_risk
-from graphsentinel.store.operations import MINUTE, Context, analyses, explanation, find, instant, last_seq
+from graphsentinel.store.operations import (
+    MINUTE,
+    Context,
+    analyses,
+    explanation,
+    find,
+    insert,
+    instant,
+    last_seq,
+)
 from graphsentinel.store.reviews import Decision, Source, Verdict, case_of, decide
 from graphsentinel.store.schema import READERS, Store, StoreError
 from tests.unit.service.serving import KEY, Clock, Toy, sent, toy
@@ -141,19 +150,30 @@ def test_a_currency_without_a_rate_is_kept(analyst: Analyst) -> None:
         assert answer.analysis.detail.inputs["usd"] is None
 
 
+@pytest.fixture
+def healthy(start: Start, tmp_path: Path) -> Analyst:
+    """Another service, where nothing has ever failed."""
+    return start(toy(), store=Store.open(tmp_path / "healthy.sqlite3", VOCABULARY.currencies))
+
+
+@pytest.mark.parametrize("asked", [None, *Moment])
 def test_an_operation_waits_for_a_model_that_fails(
-    analyst: Analyst, model: Toy, store: Store, tmp_path: Path, clock: Clock, caplog: pytest.LogCaptureFixture
+    asked: Moment | None,
+    start: Start,
+    healthy: Analyst,
+    model: Toy,
+    store: Store,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
+    """Before it is sent again, others arrive and somebody may ask for another analysis of it."""
+    analyst = start(model, at_close(delay=30))
     before = [sent(0.4, "t-1"), sent(0.4, "t-2", payer=2, payee=3, minute=1)]
     failing = sent(0.6, "t-3", payer=3, payee=4, minute=9)
     after = [sent(0.4, "t-4", payer=4, payee=5, minute=8), sent(0.4, "t-5", payer=1, payee=4, minute=10)]
-    healthy = Analyst(
-        Store.open(tmp_path / "healthy.sqlite3", VOCABULARY.currencies), toy(), None, KEY, clock
-    )
+    last = sent(0.1, "t-6", payer=3, payee=6, minute=12)
     for one in before:
         analyst.receive(one)
         healthy.receive(one)
-    expected = healthy.receive(failing)
 
     model.fails = True
     for _ in range(2):
@@ -166,10 +186,15 @@ def test_an_operation_waits_for_a_model_that_fails(
         kept = find(connection, "t-3")
         assert kept is not None
         assert analyses(connection, kept.seq) == []
+
+    opened = [analyst.again("t-3", asked).opened] if asked else []
     answer = analyst.receive(failing)
-    assert (answer.new, answer.opened) == (True, True)
+    assert [*opened, answer.opened] == ([True, False] if asked else [True])
+    assert answer.new is (asked is None)
+    expected, *_ = [healthy.receive(one) for one in (failing, *after)]
     assert told(answer) == told(expected)
-    healthy.close()
+    # What it saw later would also change the risk that the next ones see.
+    assert told(analyst.receive(last)) == told(healthy.receive(last))
 
     lines = [JsonLines().format(record) for record in caplog.records]
     assert len(lines) == 2
@@ -326,6 +351,26 @@ def test_at_close_it_sees_what_happened_next_and_never_itself(start: Start, mode
     assert (answer.new, answer.analysis.model_version) == (True, "toy-close")
     assert (answer.analysis.cut, answer.analysis.graph_seq) == (START + 360, 3)
     assert answer.analysis.score == pytest.approx(0.31)
+
+
+def test_an_imported_operation_is_analysed_first_as_it_arrived(
+    start: Start, healthy: Analyst, store: Store, model: Toy, clock: Clock
+) -> None:
+    """Nobody has analysed it, so the first one to ask for another moment would make its first analysis."""
+    analyst = start(model, at_close(delay=30))
+    history = [sent(0.2, f"t-{minute}", payer=1, payee=2 + minute, minute=minute) for minute in range(4)]
+    with store.writing() as connection:
+        for one in history:
+            insert(connection, one, one.amount_paid, clock.now)
+    expected = [healthy.receive(one) for one in history]
+
+    at_the_end = analyst.again("t-0", Moment.CLOSE)
+    assert (at_the_end.new, at_the_end.analysis.graph_seq) == (True, 4)
+    assert at_the_end.analysis.score == pytest.approx(0.23)
+    second = analyst.again("t-1", Moment.ARRIVAL)
+    assert second.new
+    assert told(second) == told(expected[1])
+    assert second.analysis.detail.signals.payer.events == 1
 
 
 def test_without_the_operation_or_the_model_there_is_nothing_to_analyse(analyst: Analyst) -> None:

@@ -15,6 +15,7 @@ Todo vive en un fichero SQLite que solo crece. Nadie modifica ni borra una opera
 
 - **Dos números dicen qué vio cada análisis.** `cut` es el minuto hasta el que miró, y `graph_seq`, la última operación que había llegado. El pasado visible es siempre `minute < cut AND seq <= graph_seq`, sin la propia operación. Con ellos se vuelve a leer lo mismo cuando haga falta, sin guardar copias.
 - **Cada operación entra en una sola transacción**, con su análisis y su caso. Si el modelo falla, la operación se queda sin análisis y la respuesta es 503. Al reenviarla se puntúa con lo que se veía cuando llegó, y sale lo que habría salido entonces.
+- **El primer análisis es siempre el de la llegada**, porque es el que cuenta en el riesgo de sus cuentas. Si alguien pide otro de una operación que no tiene ninguno, los dos se hacen en la misma transacción.
 - **Dos disparadores por tabla**, que son reglas que la base ejecuta sola, rechazan `UPDATE` y `DELETE`. `REPLACE` borra sin avisarlos [salvo que la conexión tenga encendido `recursive_triggers`](https://www.sqlite.org/lang_conflict.html). Por eso, al abrir cada conexión se leen de vuelta sus ajustes, y si SQLite ha ignorado alguno el servicio no arranca.
 - **Una conexión escribe y otras cuatro solo leen.** En modo WAL los cambios van primero a un diario aparte, y quien lee no espera a quien escribe.
 - **Los importes son números enteros**, en la unidad más pequeña de su moneda. El fichero guarda al crearse los cambios con los que los pasa a centavos de dólar, y no se abre con un modelo que aprendió con otros.

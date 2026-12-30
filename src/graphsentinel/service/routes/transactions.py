@@ -71,7 +71,10 @@ def context(
 def analyse(
     tx_id: Name, asked: Asked, _: Sender, analyst: Running, response: Response
 ) -> cases.ShownAnalysis:
-    """Analyse an operation again with everything that has arrived until now."""
+    """Analyse an operation again with everything that has arrived until now.
+
+    If nobody had analysed it, it is analysed first as when it arrived.
+    """
     answer = analyst.again(tx_id, asked.moment)
     response.status_code = 201 if answer.new else 200
     return cases.answered(answer)

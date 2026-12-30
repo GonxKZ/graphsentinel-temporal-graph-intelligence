@@ -5,7 +5,7 @@ import time
 from collections import deque
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 from datetime import datetime
 from typing import Annotated, Final
 
@@ -69,8 +69,8 @@ NAMELESS: Final = Vocabulary(currencies=(), payment_formats=())  # for whoever d
 class Answer:
     operation: StoredOperation
     analysis: StoredAnalysis
-    new: bool  # this request has made the analysis
-    opened: bool  # and the analysis has opened a case
+    new: bool  # this request has analysed the operation
+    opened: bool  # and has opened a case
 
 
 @dataclass(frozen=True, slots=True)
@@ -136,10 +136,14 @@ class Analyst:
             elif before := analyses(connection, kept.seq):
                 return Answer(kept, before[0], new=False, opened=False)
             answer = self._analyse(connection, kept, Moment.ARRIVAL, kept.seq)
-        return self._given(answer)
+        return self._given([answer])
 
     def again(self, tx_id: str, moment: Moment) -> Answer:
-        """Analyse an operation with everything that has arrived, unless that has nothing new to say."""
+        """Analyse an operation with everything that has arrived, unless that has nothing new to say.
+
+        One that nobody has analysed, because it was imported or because the model failed, is analysed
+        first as when it arrived: its accounts have the risk of the first analysis, whoever asks for it.
+        """
         with self.store.writing() as connection:
             operation = existing(connection, tx_id)
             if moment not in self._models:
@@ -147,8 +151,12 @@ class Analyst:
             ready = _cut(self._models[moment], operation) * MINUTE
             if self.now() < ready:
                 raise Problem(409, f"That analysis has to wait until {instant(ready).isoformat()}.")
-            answer = self._analyse(connection, operation, moment, last_seq(connection))
-        return self._given(answer)
+            made = list[Answer | None]()
+            if not analyses(connection, operation.seq):
+                made.append(self._analyse(connection, operation, Moment.ARRIVAL, operation.seq))
+            if None not in made:
+                made.append(self._analyse(connection, operation, moment, last_seq(connection)))
+        return self._given(made)
 
     def _analyse(
         self, connection: sqlite3.Connection, operation: StoredOperation, moment: Moment, graph_seq: int
@@ -176,15 +184,16 @@ class Analyst:
         open_case(connection, analysis, due, policy.version, self.now())
         return Answer(operation, analysis, new=True, opened=True)
 
-    def _given(self, answer: Answer | None) -> Answer:
-        """Give an analysis, out of the transaction that keeps it. None: the model has failed."""
-        if answer is None:
-            raise Problem(
-                503, "The model has failed. The operation is kept: send this again.", {"Retry-After": "5"}
-            )
-        if answer.opened:  # somebody will read it, and it takes too long to wait for it here
-            self._later(answer.operation, answer.analysis, somebody_waits=False)
-        return answer
+    def _given(self, made: Sequence[Answer | None]) -> Answer:
+        """Give the last analysis, out of the transaction that keeps them. None: its model has failed."""
+        done = [one for one in made if one is not None]
+        for one in done:
+            if one.opened:  # somebody will read it, and it takes too long to wait for it here
+                self._later(one.operation, one.analysis, somebody_waits=False)
+        if len(done) < len(made):
+            detail = "The model has failed. The operation is kept: send this again."
+            raise Problem(503, detail, {"Retry-After": "5"})
+        return replace(done[-1], new=any(one.new for one in done), opened=any(one.opened for one in done))
 
     def explain(self, operation: StoredOperation, analysis: StoredAnalysis) -> Future[Explanation | None]:
         """Promise the explanation of an analysis, which is worked out if nobody had asked for it.

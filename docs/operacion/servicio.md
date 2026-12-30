@@ -99,8 +99,8 @@ La operación, su análisis y su caso se guardan juntos o no se guarda nada. Cua
 
 - **El modelo ve lo que ocurrió antes de ese minuto**, entre lo que ya había llegado. Lo del mismo minuto queda fuera, porque no se sabe qué fue antes. Cada análisis guarda los dos límites, `cut` y `graph_seq`, y con ellos se puede volver a leer lo que vio.
 - **Repetir un envío no duplica nada.** La misma operación recibe un 200 con su primer análisis. Otra distinta con el mismo identificador, un 409.
-- **Si el modelo falla, responde 503** y la operación queda guardada. Hay que volver a enviarla: sale el análisis que habría salido entonces, aunque hayan llegado otras.
-- **Una que llega tarde no cambia lo ya dicho.** `POST …/analyses` pide otro análisis con todo lo que ha llegado. El primero se queda, y es el que cuenta en el riesgo de las cuentas.
+- **Si el modelo falla, responde 503** y la operación queda guardada. Hay que volver a enviarla: sale el análisis que habría salido entonces, aunque hayan llegado otras. Solo cambia una cosa: si entre medias alguien decide un caso a ciegas de sus cuentas, el riesgo ya lo cuenta.
+- **Una que llega tarde no cambia lo ya dicho.** `POST …/analyses` pide otro análisis con todo lo que ha llegado. El primero se queda, y es el que cuenta en el riesgo de las cuentas. Por eso, si la operación no tenía ninguno, porque es del historial o porque el modelo falló, antes se hace el de su llegada.
 - **La explicación se calcula aparte**, si se ha abierto un caso. La de cualquier otra operación espera a que alguien la lea, y esa primera lectura tarda más. Se hacen de una en una y van delante las que alguien está esperando. Las que queden sin hacer al parar el servicio se harán cuando alguien las lea.
 
 ### Rutas
