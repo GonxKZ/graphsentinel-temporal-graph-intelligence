@@ -29,7 +29,7 @@ Un proceso atiende HTTP, puntúa con un modelo que abre al arrancar y guarda tod
 | Quien llama → servicio | El token, operaciones, puntuaciones, decisiones | HTTP sin cifrar, solo en `127.0.0.1` | Permiso del token, tamaño del cuerpo (64 KB) y cada campo, incluidos los que sobran |
 | Servicio → fichero | El historial entero, con números de cuenta | Disco del equipo | El fichero es solo de su usuario; los disparadores impiden modificar y borrar |
 | Carpeta del modelo → servicio | Árboles y umbral | Ficheros, al arrancar | La huella SHA-256 de cada uno |
-| Secretos → servicio | Huellas de los tokens y dos claves | Ficheros, al arrancar | Que existan, sean válidos y tengan 32 bytes o más las claves |
+| Secretos → servicio | Huellas de los tokens y dos claves | Ficheros, al arrancar | Que existan, sean válidos y tengan 32 bytes o más las claves. Que la de auditoría sea la de siempre |
 | Servicio → registro | Qué se pidió y cómo acabó | Salida del proceso | Nunca lleva cuentas, importes ni tokens |
 
 ## Qué hay que proteger

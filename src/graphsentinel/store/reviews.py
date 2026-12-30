@@ -66,6 +66,16 @@ def draw(policy: ReviewPolicy, key: bytes, tx_id: str, probability: float, *, fi
     return None
 
 
+def register_key(connection: sqlite3.Connection, name: str, key: bytes, now: int) -> None:
+    """Write down the SHA-256 of the key. With another one, nobody could repeat the draws of before."""
+    told = sha256(key).hexdigest()
+    query = "INSERT INTO audit_key VALUES (?, ?, ?) ON CONFLICT (name) DO NOTHING"
+    connection.execute(query, (name, told, now))
+    (known,) = connection.execute("SELECT sha256 FROM audit_key WHERE name = ?", (name,)).fetchone()
+    if known != told:
+        raise StoreError(f"the cases of this store are drawn with another key under the name {name}")
+
+
 @dataclass(frozen=True, slots=True)
 class Case:
     analysis_id: int

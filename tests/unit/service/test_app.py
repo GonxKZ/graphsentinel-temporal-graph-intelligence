@@ -141,6 +141,20 @@ def test_the_model_at_close_draws_with_the_same_key(folder: Path) -> None:
         assert httpx.get(f"{address}/readyz").json() == {"status": "ready"}
 
 
+def test_it_does_not_start_if_somebody_makes_the_audit_key_again(folder: Path) -> None:
+    """The draws that have been made could not be repeated, and nothing else would tell."""
+    key = folder / "audit.key"
+    right = key.read_text()
+    for text, reason in ((right, None), ("cd" * 32, "another key"), (right, None)):
+        key.write_text(text)
+        if reason is None:
+            with listening(open_service(settings(folder))) as address:
+                assert httpx.get(f"{address}/readyz").json() == {"status": "ready"}
+        else:
+            with pytest.raises(UserError, match=reason):
+                open_service(settings(folder))
+
+
 def test_what_does_not_exist_is_told_like_any_other_problem(service: Service) -> None:
     for method, path, status in (
         ("GET", "/v2", 404),

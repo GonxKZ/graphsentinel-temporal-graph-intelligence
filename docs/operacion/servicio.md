@@ -164,7 +164,7 @@ No caducan. Para quitar uno, borra su bloque de `secrets/tokens.toml` y reinicia
 
 ### Claves
 
-`audit.key` decide los sorteos. Los modelos dicen con qué clave se hacen (`audit_key_id`), y sin ella nadie puede comprobarlos: guárdala en otro sitio. `session.key` firmará las sesiones de la consola de revisión, que todavía no existe; el servicio ya la pide para que la instalación no cambie cuando llegue.
+`audit.key` decide los sorteos. Los modelos dicen con qué clave se hacen (`audit_key_id`), y sin ella nadie puede comprobarlos: guárdala en otro sitio. El fichero se queda con su huella, y el servicio no arranca si otra clave usa el mismo nombre. Para cambiarla hace falta un modelo publicado con otro `audit_key_id`. `session.key` firmará las sesiones de la consola de revisión, que todavía no existe; el servicio ya la pide para que la instalación no cambie cuando llegue.
 
 ### Historial
 

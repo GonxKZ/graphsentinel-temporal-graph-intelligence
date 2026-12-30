@@ -132,6 +132,12 @@ CREATE VIEW blind_tx AS
   SELECT tx_seq FROM review_case AS one
   WHERE blind = 1 AND NOT EXISTS (SELECT 1 FROM review_event WHERE analysis_id = one.analysis_id);
 
+CREATE TABLE audit_key (  -- which key has drawn the cases, and not the key
+  name          TEXT PRIMARY KEY,
+  sha256        TEXT    NOT NULL CHECK (length(sha256) = 64),
+  registered_at INTEGER NOT NULL
+) STRICT;
+
 CREATE TABLE drift_window (
   window_id     INTEGER PRIMARY KEY,
   from_seq      INTEGER NOT NULL,

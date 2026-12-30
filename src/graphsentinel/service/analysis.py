@@ -54,7 +54,7 @@ from graphsentinel.store.operations import (
     save_explanation,
     scored,
 )
-from graphsentinel.store.reviews import case_of, draw, open_case
+from graphsentinel.store.reviews import case_of, draw, open_case, register_key
 from graphsentinel.store.schema import Store, StoreError, out_of_reach
 
 AHEAD: Final = 5 * MINUTE  # how far in front of ours the clock of a sender may be
@@ -116,6 +116,7 @@ class Analyst:
             store.check_rates(told.vocabulary.currencies)
             with store.writing() as connection:
                 register(connection, told, clock())
+                register_key(connection, told.policy.audit_key_id, audit_key, clock())
 
     def close(self) -> None:
         """Finish the explanation that has started, forget the others and close the store."""

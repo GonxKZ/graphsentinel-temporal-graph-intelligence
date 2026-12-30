@@ -67,6 +67,7 @@ ROWS: dict[str, dict[str, object]] = {
         "prev_hash": b"\0" * 32,
         "hash": HASH,
     },
+    "audit_key": {"name": "k-1", "sha256": "0" * 64, "registered_at": 1},
     "drift_window": {
         "window_id": 1,
         "from_seq": 1,

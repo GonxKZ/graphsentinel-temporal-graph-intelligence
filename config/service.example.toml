@@ -15,7 +15,8 @@ arrival = "data/releases/synthetic"
 # Another one, released to score at close: when its wait is over, it also sees what happened later. Optional.
 # close = "data/releases/synthetic-close"
 
-# Name of the key below in the review policy of the models. With another key, nobody could repeat their draws.
+# Name of the key below in the review policy of the models. With another key nobody could repeat their draws,
+# so the store keeps its SHA-256 and refuses any other with the same name.
 audit_key_id = "synthetic"
 
 # Where it listens. It speaks HTTP: outside of this machine, put something with TLS in front of it.
