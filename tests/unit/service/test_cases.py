@@ -5,11 +5,13 @@ from typing import Any
 
 import pytest
 
+from graphsentinel.contracts.explanations import Explanation
 from graphsentinel.contracts.timing import Moment, Timing
+from graphsentinel.service.cases import ShownExplanation
 from graphsentinel.store.schema import Store
 from tests.unit.service.serving import Service, body, serving, toy
 from tests.unit.service.test_transactions import at
-from tests.unit.store.samples import policy
+from tests.unit.store.samples import policy, stored
 
 VERDICT = {"expected_version": 0, "verdict": "licit", "reason": "It is a salary"}
 
@@ -153,3 +155,22 @@ def test_a_decision_that_cannot_enter_is_explained(service: Service) -> None:
     assert "Idempotency-Key" in reused.json()["detail"]
     assert service.read("reviewer", f"/v1/cases/{case}")["case"]["version"] == 1
     assert service.ask("reviewer", "GET", "/v1/cases/99").status_code == 404
+
+
+def test_an_operation_is_named_although_its_effect_is_not_listed(store: Store) -> None:
+    """Another way of explaining may list the largest effects only."""
+    with store.writing() as connection:
+        earlier = stored(connection, "t-1", 0, 1, 2)
+        found = Explanation(
+            method="the largest",
+            model_version="toy-1",
+            probability=0.6,
+            without_history=0.1,
+            candidates=1,
+            events=(),
+            columns=(),
+            counterfactual=(earlier.seq,),
+            fidelity=None,
+            stability=None,
+        )
+        assert ShownExplanation.of(connection, found).counterfactual == ("t-1",)

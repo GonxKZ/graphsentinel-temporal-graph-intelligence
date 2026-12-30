@@ -78,9 +78,9 @@ class ShownExplanation(Strict):
 
     @classmethod
     def of(cls, connection: sqlite3.Connection, one: Explanation) -> Self:
-        found = by_seq(connection, {effect.event for effect in one.events})
-        names = {seq: operation.raw.tx_id for seq, operation in found.items()}
         missing = one.counterfactual
+        named = {effect.event for effect in one.events}.union(missing or ())
+        names = {seq: operation.raw.tx_id for seq, operation in by_seq(connection, named).items()}
         return cls(
             method=one.method,
             model_version=one.model_version,
