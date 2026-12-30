@@ -2,17 +2,18 @@
 
 from collections.abc import Callable
 from dataclasses import replace
+from pathlib import Path
 
 import numpy as np
 import pytest
+from pydantic import BaseModel
 
 from graphsentinel.components import DETECTORS
 from graphsentinel.contracts.arrays import Floats, Ints
 from graphsentinel.contracts.datasets import World
-from graphsentinel.contracts.detectors import FitReport, TrainingWindow
+from graphsentinel.contracts.detectors import Detector, FitReport, TrainingWindow
 from graphsentinel.contracts.events import EventLog
 from graphsentinel.contracts.timing import Moment, Timing
-from graphsentinel.detectors.event_boosting import EventBoosting
 from graphsentinel.evaluation import ExperimentError
 from graphsentinel.evaluation.controls import CONTROLS
 from graphsentinel.evaluation.plan import Planner
@@ -69,30 +70,47 @@ def test_scoring_at_close_does_not_read_what_comes_after_the_window(asked: Reque
     assert asked.period.score_end - 730 < time[targets].max() < asked.period.score_end - 720
 
 
+class Watched:
+    """A detector that remembers until when it was told, to learn and to score."""
+
+    def __init__(self, detector: Detector[EventLog]) -> None:
+        self._detector = detector
+        self.window: TrainingWindow | None = None
+        self.told: list[int] = []
+
+    def fit(self, data: EventLog, window: TrainingWindow, *, seed: int) -> FitReport:
+        self.window = window
+        self.told.append(int(data.time[-1]))
+        return self._detector.fit(data, window, seed=seed)
+
+    def logits(self, data: EventLog, targets: Ints) -> Floats:
+        self.told.append(int(data.time[-1]))
+        return self._detector.logits(data, targets)
+
+    def save(self, folder: Path) -> None:
+        self._detector.save(folder)
+
+
 def test_a_detector_is_given_nothing_that_comes_later(
     asked: Request, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # This one also cuts what it reads by itself, so its scores would not tell.
-    ends: list[int] = []
-    windows: list[TrainingWindow] = []
-    fit, logits = EventBoosting.fit, EventBoosting.logits
+    # It also cuts what it reads by itself, so its scores would not tell.
+    spec = DETECTORS.load(asked.detector)
+    watched = Watched(spec.build(spec.params.model_validate(asked.params), asked.timing))
 
-    def watched_fit(self: EventBoosting, data: EventLog, window: TrainingWindow, *, seed: int) -> FitReport:
-        ends.append(int(data.time[-1]))
-        windows.append(window)
-        return fit(self, data, window, seed=seed)
+    def build(_: BaseModel, __: Timing) -> Watched:
+        return watched
 
-    def watched_logits(self: EventBoosting, data: EventLog, targets: Ints) -> Floats:
-        ends.append(int(data.time[-1]))
-        return logits(self, data, targets)
-
-    monkeypatch.setattr(EventBoosting, "fit", watched_fit)
-    monkeypatch.setattr(EventBoosting, "logits", watched_logits)
+    monkeypatch.setattr("graphsentinel.detectors.event_boosting.SPEC", replace(spec, build=build))
     obtain(asked, Library(data_root()))
-    period = asked.period
-    learnt, scored = ends
+    period, (learnt, scored) = asked.period, watched.told
     assert learnt < period.train_end <= scored < period.score_end
-    assert windows == [TrainingWindow(period.train_start, period.train_end - 720, period.train_end - 1440)]
+    # The whole wait has to fit before the end of training, and the class has to be known by then.
+    assert watched.window == TrainingWindow(
+        loss_start=period.train_start,
+        loss_end=period.train_end - asked.timing.delay,
+        labels_before=period.train_end - asked.label_delay,
+    )
 
 
 def test_it_learns_only_from_classes_that_were_known_in_time(asked: Request) -> None:

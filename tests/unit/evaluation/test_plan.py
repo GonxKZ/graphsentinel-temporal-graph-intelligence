@@ -52,14 +52,10 @@ def test_every_variant_is_trained_in_every_window_with_every_seed(root: Path) ->
     assert spans(plan) == [("neighbours", 5, 7), ("neighbours", 7, 9), ("alone", 5, 7), ("alone", 7, 9)]
     assert requests(plan.windows[1]) == [(0, 7, 9), (1, 7, 9)]
     assert len(plan.requests()) == 8
-    assert plan.requests()[0].params["trees"] == {  # the defaults are written down too
-        "trees": 10,
-        "depth": 3,
-        "learning_rate": 0.1,
-        "sampling": 0.8,
-        "licit_fraction": 1,
-        "threads": 1,
-    }
+    written = plan.file.variant[0].params
+    whole = DETECTORS.load("transaction_boosting").params.model_validate(written).model_dump(mode="json")
+    assert plan.requests()[0].params == whole
+    assert whole != written  # the defaults are there too
 
 
 def test_a_window_learns_its_calibrator_from_the_one_before(root: Path) -> None:
@@ -179,12 +175,25 @@ def test_what_cannot_be_done_is_refused_before_training(
 
 
 def test_a_wait_has_to_leave_something_to_score(root: Path) -> None:
-    waits = SMALL.replace("label_delay = 1", "label_delay = 4").replace('"close" }', '"close", delay = 1 }')
-    assert len(planned(experiment(root, text=waits)).windows) == 4
-    again = waits.replace('name = "neighbours"', 'name = "neighbours"\nrefit = "every_step"')
-    for text in (waits.replace("delay = 1 }", "delay = 2 }"), again):  # it lasts like the window, or the step
-        with pytest.raises(UserError, match="neighbours: with that wait nothing is left to score"):
-            planned(experiment(root, text=text))
+    text = """
+dataset = "synthetic_events"
+partition = "test"
+seeds = [0]
+label_delay = 5760
+calibration = "none"
+
+[[variant]]
+name = "late"
+detector = "event_boosting"
+timing = { moment = "close", delay = 1440 }
+"""
+    (window,) = planned(experiment(root, text=text)).windows
+    whole = window.period.score_end - window.period.score_start
+    again = text.replace('name = "late"', 'name = "late"\nrefit = "every_step"')
+    # Now the wait lasts as long as the window, or as the day before which it learns again.
+    for one in (text.replace("delay = 1440", f"delay = {whole}"), again):
+        with pytest.raises(UserError, match="late: with that wait nothing is left to score"):
+            planned(experiment(root, text=one))
 
 
 def test_a_detector_may_refuse_what_only_it_knows_that_it_cannot_do(
