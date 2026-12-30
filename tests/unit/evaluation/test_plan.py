@@ -5,10 +5,13 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from pydantic import BaseModel
 
 from graphsentinel.components import DATASETS, DETECTORS
 from graphsentinel.contracts.datasets import AnyDatasetSpec
-from graphsentinel.contracts.timing import Moment, Period
+from graphsentinel.contracts.detectors import Detector
+from graphsentinel.contracts.timing import Moment, Period, Timing
+from graphsentinel.contracts.transactions import TransactionGraph
 from graphsentinel.errors import UserError
 from graphsentinel.evaluation.plan import Plan, Planned, Planner
 from graphsentinel.evaluation.training import Library
@@ -182,6 +185,23 @@ def test_a_wait_has_to_leave_something_to_score(root: Path) -> None:
     for text in (waits.replace("delay = 1 }", "delay = 2 }"), again):  # it lasts like the window, or the step
         with pytest.raises(UserError, match="neighbours: with that wait nothing is left to score"):
             planned(experiment(root, text=text))
+
+
+def test_a_detector_may_refuse_what_only_it_knows_that_it_cannot_do(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spec = DETECTORS.load("transaction_boosting")
+
+    def build(params: BaseModel, timing: Timing) -> Detector[TransactionGraph]:
+        if timing.snapshot > 1:
+            raise UserError("a snapshot would do nothing")
+        return spec.build(params, timing)
+
+    monkeypatch.setattr("graphsentinel.detectors.transaction_boosting.SPEC", replace(spec, build=build))
+    assert planned(experiment(root)).windows
+    text = SMALL.replace('name = "alone"', 'name = "alone"\ntiming = { snapshot = 3 }')
+    with pytest.raises(UserError, match="area/small: alone: a snapshot would do nothing"):
+        planned(experiment(root, text=text))
 
 
 def test_a_detector_may_not_know_how_to_wait(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:

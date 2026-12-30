@@ -11,6 +11,7 @@ from pydantic import ValidationError
 from graphsentinel.components import DATASETS, DETECTORS
 from graphsentinel.contracts.datasets import AnyDatasetSpec
 from graphsentinel.contracts.timing import Period
+from graphsentinel.errors import UserError
 from graphsentinel.evaluation import ExperimentError
 from graphsentinel.evaluation.blocks import length
 from graphsentinel.evaluation.calibration import CALIBRATORS
@@ -288,7 +289,8 @@ def _impossible(variant: Variant, source: AnyDatasetSpec, windows: int) -> Itera
     spec = DETECTORS.load(variant.detector)
     if spec.world is not source.world:
         yield f"{variant.detector} does not read this kind of data"
-    if variant.timing.moment not in spec.moments:
+    decides = variant.timing.moment in spec.moments
+    if not decides:
         yield f"{variant.detector} does not decide at that moment"
     if variant.control and CONTROLS.load(variant.control).world not in {None, source.world}:
         yield f"{variant.control} does not change this kind of data"
@@ -297,7 +299,11 @@ def _impossible(variant: Variant, source: AnyDatasetSpec, windows: int) -> Itera
     if max(variant.periods or (0,)) >= windows:
         yield f"there are only {windows} windows, counted from 0"
     try:
-        spec.params.model_validate(variant.params)
+        params = spec.params.model_validate(variant.params)
+        if decides:
+            spec.build(params, variant.timing)  # only the detector knows what else it cannot do
     except ValidationError as error:
         for one in error.errors():
             yield f"{'.'.join(('params', *map(str, one['loc'])))}: {one['msg']}"
+    except UserError as error:
+        yield str(error)
