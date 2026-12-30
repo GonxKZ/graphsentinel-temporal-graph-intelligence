@@ -29,11 +29,10 @@ from graphsentinel.evaluation.tables import FIGURES, TABLES
 
 _OPEN: Final = re.compile(r"^<!-- report: (?P<asked>.*) -->$", re.MULTILINE)
 _CLOSE: Final = "<!-- /report -->"
-# The last word of the columns that say which target, or which account, a row is about.
-_ROW: Final = {"account", "address", "event", "id", "node", "operation", "payee", "payer", "target"} | {
-    "transaction",
-    "txid",
-}
+# The end of the columns that say which target, or which account, a row is about.
+_ROW: Final = re.compile(
+    r"(^|[\W_])(account|address|event|id|node|operation|payee|payer|target|transaction|txid)$", re.IGNORECASE
+)
 _KINDS: Final[TypeAdapter[ExperimentResult | Table]] = TypeAdapter(ExperimentResult | Table)
 
 
@@ -156,7 +155,7 @@ def _call[T](kind: Callable[..., T], result: ExperimentResult | Table, options: 
 
 def _demand_that_it_may_be_published(table: Table, path: Path) -> None:
     """Refuse a table that tells one target from another when the licence of its data forbids it."""
-    named = [name for name in table.columns if re.split(r"[\W_]+", name.lower())[-1] in _ROW]
+    named = [name for name in table.columns if _ROW.search(name)]
     if not named:
         return
     if "dataset" not in table.columns:

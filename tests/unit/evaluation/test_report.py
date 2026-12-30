@@ -214,6 +214,8 @@ def test_a_mark_that_nobody_closes_is_refused(repository: Path) -> None:
         (("dataset", "transaction", "ap"), ("synthetic_transactions", 7, 0.5), True),
         (("dataset", "transaction", "ap"), ("private", 7, 0.5), False),
         (("dataset", "Payer account", "ap"), ("private", 7, 0.5), False),
+        (("dataset", "tx_id", "ap"), ("private", 7, 0.5), False),
+        (("dataset", "valid", "ap"), ("private", 7, 0.5), True),
         (("transaction", "ap"), (7, 0.5), False),  # nobody knows whose they are
         (("dataset", "transactions", "ap"), ("private", 203769, 0.5), True),  # it counts them
     ],

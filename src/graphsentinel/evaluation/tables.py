@@ -229,17 +229,21 @@ def as_table(result: ExperimentResult | Table) -> Table:
         return result
     records, found = _records(result), list[dict[str, Any]]()
     for one in result.variants:
-        trained = {records[run].seed: records[run] for run in reversed(one.runs)}
-        for record, card in zip(reversed(trained.values()), one.by_seed, strict=True):
+        trained: dict[int, RunRecord] = {}  # with `refit = "every_step"`, the first one of each seed
+        for run in one.runs:
+            trained.setdefault(records[run].seed, records[run])
+        for record, card in zip(trained.values(), one.by_seed, strict=True):
+            row: dict[str, Any] = {"variant": one.variant, "start": one.period.score_start}
+            row |= {"seed": record.seed, "epochs": record.epochs, "parameters": record.parameters}
             simple = {
                 name: _YES[value] if isinstance(value, bool) else value
                 for name, value in record.params.items()
                 if not isinstance(value, dict | list)
             }
-            told = {"variant": one.variant, "start": one.period.score_start, "seed": record.seed}
-            about = {"epochs": record.epochs, "parameters": record.parameters}
-            found.append({**simple, **record.diagnostics, **card.metrics, **about, **told})
-    columns = tuple(dict.fromkeys(name for row in reversed(found) for name in reversed(row)))
+            for more in (card.metrics, record.diagnostics, simple):
+                row |= {name: value for name, value in more.items() if name not in row}
+            found.append(row)
+    columns = tuple(dict.fromkeys(name for row in found for name in row))
     rows = tuple(tuple(row.get(name) for name in columns) for row in found)
     return Table(name=result.experiment, provenance=result.runs[0].provenance, columns=columns, rows=rows)
 
