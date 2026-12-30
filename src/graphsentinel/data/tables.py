@@ -93,8 +93,13 @@ def manifest(folder: Path) -> Manifest:
 
 
 def read(folder: Path, name: str, columns: Sequence[str] | None = None) -> pl.DataFrame:
-    manifest(folder)
-    return pl.read_parquet(folder / f"{name}.parquet", columns=None if columns is None else list(columns))
+    path = folder / f"{name}.parquet"
+    try:
+        manifest(folder)
+        return pl.read_parquet(path, columns=None if columns is None else list(columns))
+    except (OSError, PolarsError) as error:
+        order = f"`graphsentinel data verify {folder.name}`"
+        raise DataError(f"{path} cannot be read: {error}. To know whether it has changed: {order}") from error
 
 
 def altered(folder: Path, expected: Mapping[str, str]) -> Iterator[Path]:

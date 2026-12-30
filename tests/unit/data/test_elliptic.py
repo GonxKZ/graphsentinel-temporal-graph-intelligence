@@ -115,7 +115,7 @@ def test_the_file_with_the_later_columns_is_not_even_opened(prepare: Prepare) ->
     root = prepare(BY_HAND)
     (root / "elliptic" / "retrospective.parquet").write_bytes(b"this is not a table")
     assert len(elliptic.load(LoadOptions(root))) == 5
-    with pytest.raises(Exception, match="parquet"):
+    with pytest.raises(DataError, match=r"retrospective\.parquet cannot be read"):
         elliptic.load(LoadOptions(root, retrospective=True))
 
 

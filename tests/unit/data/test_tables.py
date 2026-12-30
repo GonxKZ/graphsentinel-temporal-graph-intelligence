@@ -68,6 +68,18 @@ def test_tables_that_are_not_there_say_how_to_get_them(tmp_path: Path) -> None:
         tables.read(tmp_path / "elliptic", "transactions")
 
 
+def test_tables_that_cannot_be_read_say_how_to_check_them(folder: Path) -> None:
+    told = r"(?s)operations\.parquet cannot be read: .*data verify invented"
+    path = folder / "operations.parquet"
+    path.write_bytes(path.read_bytes()[:-20])  # this one fails in Polars
+    with pytest.raises(DataError, match=told):
+        tables.read(folder, "operations")
+    (folder / "manifest.json").unlink()
+    (folder / "manifest.json").mkdir()  # and this one, in the file system
+    with pytest.raises(DataError, match=told):
+        tables.read(folder, "operations")
+
+
 @pytest.mark.parametrize("change", [{"version": 2}, {"counts": {"operations": "many"}}, {"other": 1}])
 def test_tables_of_another_version_are_not_read(folder: Path, change: dict[str, object]) -> None:
     path = folder / "manifest.json"
