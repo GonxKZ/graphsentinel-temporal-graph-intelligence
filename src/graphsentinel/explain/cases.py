@@ -92,7 +92,7 @@ class HistoryCase:
 
         def change(past: PastEvent) -> PastEvent:
             amount, age = factors[past.event]
-            minutes = max(1, round((self.past.cut - past.minute) * age))  # still before the operation
+            minutes = max(1, round((self.past.cut - past.minute) * age))  # still before the cut
             return replace(past, usd_cents=_scaled(past.usd_cents, amount), minute=self.past.cut - minutes)
 
         operation = replace(self.operation, usd_cents=_scaled(self.operation.usd_cents, own))
