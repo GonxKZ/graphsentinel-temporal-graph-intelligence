@@ -368,9 +368,12 @@ def test_explanations_are_worked_out_one_at_a_time_and_once(
         inside -= 1
         return right(*asked)
 
+    def ask(one: Answer) -> Explanation | None:
+        return analyst.explain(one.operation, one.analysis)
+
     monkeypatch.setattr(analysis, "explain", slow)
     with ThreadPoolExecutor(2 * READERS) as pool:
-        found = list(pool.map(lambda one: analyst.explain(one.operation, one.analysis), answers * 2))
+        found = list(pool.map(ask, answers * 2))
     assert found[:READERS] == found[READERS:]
     assert None not in found
     assert (most, made) == (1, READERS)

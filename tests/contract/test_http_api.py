@@ -51,7 +51,9 @@ def test_nothing_that_the_document_allows_or_forbids_breaks_it(case: Any) -> Non
         checks.content_type_conformance,
         checks.response_schema_conformance,
     ]
-    for path in (case.path_parameters, {name: KNOWN[name] for name in case.path_parameters or {}}):
+    made_up = case.path_parameters
+    real = {name: KNOWN[name] for name in list[str](made_up or ())}
+    for path in (made_up, real):
         case.path_parameters = path
         for who in ("sender", "another"):  # between the two, they have every permission
             case.call_and_validate(headers={"Authorization": f"Bearer token-of-{who}"}, checks=demanded)
