@@ -156,11 +156,14 @@ def test_the_answers_to_other_questions_do_not_close_it(repository: Path) -> Non
 
 def test_without_a_repository_nothing_is_opened(root: Path) -> None:
     experiment(root, "final/small", FINAL)
+    (root / "experiments" / "lock.json").write_text("{}", encoding="utf-8")
     with pytest.raises(LockError, match="Git cannot tell"):
         run(root)
 
 
 def test_without_git_nothing_is_opened(repository: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    lock(repository)
+    commit(repository)
     monkeypatch.setenv("PATH", str(repository))
     with pytest.raises(LockError, match="without Git"):
         run(repository)

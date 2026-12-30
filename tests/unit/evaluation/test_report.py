@@ -295,7 +295,7 @@ def test_windows_are_named_by_their_steps_or_by_their_days() -> None:
     days = [scoring(100 + 1440 * day, 100 + 1440 * (day + 1)) for day in (4, 5, 6)]
     assert when(days[0], daily=True) == "día 5"  # counted from the first one of the data
     assert when(*days, daily=True) == "días 5, 6 y 7"
-    assert when(scoring(100, 100 + 2 * 1440), daily=True) == "días 1–2"
+    assert when(scoring(100 + 1440, 100 + 3 * 1440), daily=True) == "días 2–3"
 
 
 def test_the_command_tells_what_is_wrong(
