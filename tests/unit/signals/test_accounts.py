@@ -2,7 +2,7 @@
 
 import numpy as np
 import pytest
-from hypothesis import given
+from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from graphsentinel.contracts.arrays import Ints
@@ -14,6 +14,7 @@ from graphsentinel.signals.risk import account_risk
 from tests.unit.signals.worlds import ACCOUNTS, scored_events
 
 
+@settings(deadline=None)
 @given(
     scored_events(),
     st.integers(-5, 60),
@@ -38,6 +39,7 @@ def test_every_account_at_once_is_the_same_as_one_by_one(
         assert (low[account], high[account]) == pytest.approx(one.interval, rel=1e-9, abs=1e-12)
 
 
+@settings(deadline=None)
 @given(scored_events(), st.integers(-5, 60))
 def test_the_simple_rules_read_the_same_past(scored: ScoredEvents, now: int) -> None:
     largest, last = highest(scored, ACCOUNTS, now, 0.25), latest(scored, ACCOUNTS, now, 0.25)

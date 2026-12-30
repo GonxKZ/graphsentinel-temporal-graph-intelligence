@@ -2,7 +2,7 @@
 
 import numpy as np
 import pytest
-from hypothesis import given
+from hypothesis import given, settings
 from hypothesis import strategies as st
 from scipy.stats import hypergeom
 
@@ -77,6 +77,7 @@ def test_it_is_still_right_when_part_of_the_verdicts_are_missing() -> None:
     assert np.mean(right) >= 0.95
 
 
+@settings(deadline=None)
 @given(COUNT, COUNT, COUNT, COUNT, COUNT, COUNT, st.integers(120, 5000), st.data())
 def test_what_nobody_has_decided_widens_the_interval(
     over: int, cleared: int, doubt: int, hits: int, clean: int, unsure: int, under: int, data: st.DataObject

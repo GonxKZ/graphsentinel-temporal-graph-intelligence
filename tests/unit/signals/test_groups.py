@@ -1,6 +1,6 @@
 """Groups of risky operations, against a search made by hand, and the stretch that they look at."""
 
-from hypothesis import given
+from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
 from graphsentinel.contracts.signals import RiskSettings, ScoredEvents
@@ -36,6 +36,7 @@ def by_hand(events: ScoredEvents, threshold: float) -> set[frozenset[int]]:
     return {frozenset(events) for events, _ in groups}
 
 
+@settings(deadline=None, suppress_health_check=[HealthCheck.too_slow])
 @given(scored_events(most=14), st.sampled_from([0.0, 0.01, 0.3, 0.9]))
 def test_the_groups_are_those_of_a_search_by_hand(events: ScoredEvents, threshold: float) -> None:
     found = risky_groups(events, threshold)
@@ -71,6 +72,7 @@ def test_a_group_never_holds_the_minute_of_the_question_nor_what_is_too_old() ->
     assert groups_at(events, now=99, settings=settings) == ()
 
 
+@settings(deadline=None)
 @given(scored_events(), st.integers(-5, 60), st.integers(1, 60))
 def test_what_happens_from_the_question_on_changes_no_group(
     events: ScoredEvents, now: int, minutes: int

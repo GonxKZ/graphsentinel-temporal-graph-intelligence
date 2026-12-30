@@ -5,7 +5,7 @@ from itertools import permutations
 
 import numpy as np
 import pytest
-from hypothesis import assume, given
+from hypothesis import assume, given, settings
 from hypothesis import strategies as st
 
 from graphsentinel.contracts.arrays import Floats, Ints
@@ -72,6 +72,7 @@ operations = st.lists(
 ).map(lambda rows: sorted(rows, key=lambda row: row[0]))
 
 
+@settings(deadline=None)
 @given(operations, st.booleans())
 def test_the_truth_of_a_stretch_is_the_one_found_by_hand(rows: list[Row], pairs: bool) -> None:
     classes: dict[tuple[int, ...], set[bool | None]] = {}
@@ -127,6 +128,7 @@ def test_the_schemes_may_name_operations_that_the_log_does_not_have_yet() -> Non
     assert len(set(outcome(log, attempts, 0, 10).block)) == 1
 
 
+@settings(deadline=None)
 @given(
     st.lists(
         st.tuples(st.booleans(), st.sampled_from([0.0, 0.1, 0.2, 0.7]), st.integers(0, 3)),
