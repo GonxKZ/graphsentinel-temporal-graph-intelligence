@@ -103,19 +103,26 @@ def holds(found: list[Estimate], truth: float) -> float:
 
 
 @pytest.mark.parametrize(
-    "world",
+    ("world", "told"),  # docs/matematicas/evaluacion.md gives these numbers
     [
-        pytest.param(partial(steps, effects=(0, 0.3)), id="twenty steps in four windows"),
-        pytest.param(partial(accounts, effect=0.3), id="four hundred accounts in one window"),
+        pytest.param(
+            partial(steps, effects=(0, 0.3)), (0.964, 0.916, 0.844), id="twenty steps in four windows"
+        ),
+        pytest.param(
+            partial(accounts, effect=0.3), (0.946, 0.884, 0.888), id="four hundred accounts in one window"
+        ),
     ],
 )
 def test_the_interval_holds_the_truth_as_often_as_it_says(
-    world: Callable[[np.random.Generator], list[Trained]],
+    world: Callable[[np.random.Generator], list[Trained]], told: tuple[float, ...]
 ) -> None:
     worlds = [world(np.random.default_rng(seed)) for seed in range(500)]
     windows = [[difference(trained) for trained in one] for one in worlds]
     found = [estimate(one) for one in windows]
     truth = float(np.mean([one.value for one in found]))
-    assert 0.92 <= holds(found, truth) <= 0.97
-    assert holds([estimate([calm(window) for window in one]) for one in windows], truth) < 0.92
-    assert holds([estimate([difference(loose(t)) for t in one]) for one in worlds[:200]], truth) < 0.92
+    ours = holds(found, truth)
+    no_seeds = holds([estimate([calm(window) for window in one]) for one in windows], truth)
+    no_blocks = holds([estimate([difference(loose(trained)) for trained in one]) for one in worlds], truth)
+    assert 0.92 <= ours <= 0.97
+    assert max(no_seeds, no_blocks) < 0.92
+    assert (ours, no_seeds, no_blocks) == pytest.approx(told, abs=0.01)

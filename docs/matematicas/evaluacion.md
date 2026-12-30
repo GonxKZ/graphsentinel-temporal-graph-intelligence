@@ -121,7 +121,7 @@ $V_b$ es un *jackknife*: se quita un bloque de los $g_w$ que tiene la ventana, s
 
 donde $t$ es el cuantil de la distribución de Student. Con muy pocos bloques puede salirse de lo posible y dar, por ejemplo, una AP menor que 0. Entonces lo que dice es que no hay datos para afinar más.
 
-¿Acierta el 95 % de las veces? `tests/unit/evaluation/test_intervals.py` lo comprueba en 500 mundos inventados, con pasos, cuentas y semillas que varían como en los datos públicos, y falla si acierta menos del 92 % o más del 97 %. Con esas mismas funciones, el 30 de diciembre de 2026 salió esto:
+¿Acierta el 95 % de las veces? `tests/unit/evaluation/test_intervals.py` lo comprueba en 500 mundos inventados, con pasos, cuentas y semillas que varían como en los datos públicos. La verdad es la media de los 500. La prueba falla si el intervalo acierta menos del 92 % o más del 97 %, y también si cambian estos porcentajes:
 
 | Intervalo | Veinte pasos en cuatro ventanas | Cuatrocientas cuentas en una |
 |---|---:|---:|
