@@ -6,14 +6,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import schemathesis
+import schemathesis.checks
 from hypothesis import settings
-from schemathesis.checks import not_a_server_error
-from schemathesis.openapi.checks import (
-    content_type_conformance,
-    response_schema_conformance,
-    status_code_conformance,
-)
 
 from graphsentinel.contracts.signals import RiskSettings
 from graphsentinel.store.schema import Store
@@ -43,22 +37,24 @@ def document(service: Service) -> Any:
     return schemathesis.openapi.from_url(f"{service.client.base_url}/openapi.json")
 
 
-api = schemathesis.pytest.from_fixture("document")
+# Schemathesis finds its checks by name and does not tell all its types.
+api: Any = schemathesis.pytest.from_fixture("document")
+checks: Any = schemathesis.checks
 
 
 @api.parametrize()
 @settings(max_examples=25, deadline=None)
-def test_nothing_that_the_document_allows_or_forbids_breaks_it(case: schemathesis.Case) -> None:
-    checks = [
-        not_a_server_error,
-        status_code_conformance,
-        content_type_conformance,
-        response_schema_conformance,
+def test_nothing_that_the_document_allows_or_forbids_breaks_it(case: Any) -> None:
+    demanded = [
+        checks.not_a_server_error,
+        checks.status_code_conformance,
+        checks.content_type_conformance,
+        checks.response_schema_conformance,
     ]
     for path in (case.path_parameters, {name: KNOWN[name] for name in case.path_parameters or {}}):
         case.path_parameters = path
         for who in ("sender", "another"):  # between the two, they have every permission
-            case.call_and_validate(headers={"Authorization": f"Bearer token-of-{who}"}, checks=checks)
+            case.call_and_validate(headers={"Authorization": f"Bearer token-of-{who}"}, checks=demanded)
 
 
 def test_every_route_asks_for_one_permission(service: Service) -> None:

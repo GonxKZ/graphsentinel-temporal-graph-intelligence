@@ -34,7 +34,8 @@ class Witness(Toy):
         payer, payee = (
             [past.event for past in view.recent(end, SEEN)] for end in (operation.payer, operation.payee)
         )
-        self.saw[operation.usd_cents] = (payer, payee)
+        # To explain an alert it is asked again, with less of the past. The first time is the one that counts.
+        self.saw.setdefault(operation.usd_cents, (payer, payee))
         return super().assess(operation, view)
 
 

@@ -11,8 +11,7 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-default-groups --extra service --no-install-project
 COPY README.md LICENSE ./
 COPY src src
-RUN uv sync --locked --no-default-groups --extra service --no-editable
-RUN mkdir --mode 700 /data
+RUN uv sync --locked --no-default-groups --extra service --no-editable && mkdir --mode 700 /data
 
 # It has a C library and certificates, and neither a shell nor a way to install anything.
 FROM gcr.io/distroless/cc-debian13:nonroot@sha256:147226966a55b5d45e282d5c504872f2b0abcc2ef2a3a7eba44f8e175f872bdd
