@@ -340,16 +340,17 @@ def test_the_order_of_the_original_files_leaves_no_trace(
 
 
 @pytest.mark.slow
-@BANKS
-def test_the_place_inside_a_minute_says_nothing_of_the_class(name: str, real: Path) -> None:
-    log = ibm.load(name, LoadOptions(real)).before(FIRST_DAY + 8 * DAY)
-    first, end = (np.searchsorted(log.time, log.time, side=side) for side in ("left", "right"))
+@pytest.mark.parametrize("name", ["elliptic", "ibm_hi_small", "ibm_li_small"])
+def test_the_place_inside_a_minute_or_a_step_says_nothing_of_the_class(name: str, real: Path) -> None:
+    spec = DATASETS.load(name)
+    world: World = spec.load(LoadOptions(real)).before(spec.test[0].score_start)
+    first, end = (np.searchsorted(world.time, world.time, side=side) for side in ("left", "right"))
     # From 0 to 1, because the number of the place also says how crowded the minute is, and laundering is
     # rarer in the crowded ones.
-    place = (np.arange(len(log)) - first + 0.5) / (end - first)
-    illicit = log.labels.select(np.arange(len(log)))[1]
+    place = (np.arange(len(world)) - first + 0.5) / (end - first)
+    known, illicit = world.labels.select(np.arange(len(world)))
     share = illicit.mean()
-    for scores, which in ((-place, "first"), (place, "last")):
+    for scores, which in ((-place[known], "first"), (place[known], "last")):
         precision = average_precision(illicit, scores)
         print(
             f"{name}: average precision {precision:.6f} with the {which} in front, and a share of {share:.6f}"

@@ -13,7 +13,7 @@ Con los importes pasa algo parecido. Vienen con decimales, y una suma en coma fl
 
 ## Decisión
 
-**El orden.** Las operaciones van por minuto y, dentro de él, por una huella BLAKE2b de 63 bits de todo lo que dice la fila menos su clase. Dos filas que dicen lo mismo tienen la misma huella. Entonces va delante la de blanqueo o la otra según el último bit de esa huella, que no sabe nada de la clase. En Elliptic, las transacciones de un paso van por la huella de su identificador.
+**El orden.** Las operaciones van por minuto y, dentro de él, por una huella BLAKE2b de 63 bits de todo lo que dice la fila menos su clase. Dos filas que dicen lo mismo tienen la misma huella. Entonces va delante la de blanqueo o la otra según el último bit de esa huella, que no sabe nada de la clase. En Elliptic, las transacciones de un paso van por la huella de su identificador. El identificador a secas no vale, porque las ilícitas tienden a tener los más altos de su paso. En los pasos 1 a 34, esa posición sola da una precisión media de 0,136. Con la huella da 0,119, dentro de lo que sale al azar: entre 0,111 y 0,122 en 200 intentos.
 
 **Las cuentas** se numeran por banco y número. Numerarlas según aparecen volvería a copiar el orden del fichero.
 

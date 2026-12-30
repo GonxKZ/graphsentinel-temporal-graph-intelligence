@@ -127,6 +127,22 @@ def test_the_order_of_the_original_files_changes_nothing(prepare: Prepare) -> No
         assert others == [first, first]
 
 
+def test_inside_a_step_the_transactions_go_by_the_hash_of_their_identifier(prepare: Prepare) -> None:
+    # Not by the identifier, which in the original files says something of the class. These orders come from
+    # the definition in ADR 0004 and `hashlib`. Any other one needs another `Manifest.version`.
+    names = range(1, 9)
+    root = prepare(
+        Coins(
+            transactions=[_line(name, 1) for name in names],
+            classes=[f"{name},unknown" for name in names],
+            edges=("8,7", "6,2", "4,2", "1,6"),
+        )
+    )
+    assert _names(root) == [6, 4, 2, 8, 5, 3, 1, 7]
+    graph = elliptic.load(LoadOptions(root))
+    assert (graph.spender.tolist(), graph.spent.tolist()) == ([0, 2, 2, 7], [6, 0, 1, 3])
+
+
 def test_the_place_inside_a_step_says_nothing_of_the_class(prepare: Prepare) -> None:
     size = 300
     files = coins(synthetic_transactions(5, steps=4, size=size, columns=165))
