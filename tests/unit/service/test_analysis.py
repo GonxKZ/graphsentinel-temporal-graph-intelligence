@@ -1,0 +1,403 @@
+"""What happens to an operation from the moment it arrives, and what is said of it and of its accounts."""
+
+import logging
+from collections.abc import Callable
+from dataclasses import replace
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from graphsentinel.contracts.history import Activity, Direction
+from graphsentinel.contracts.signals import RiskSettings, ScoredEvents
+from graphsentinel.contracts.timing import Moment, Timing
+from graphsentinel.service import analysis
+from graphsentinel.service.analysis import Analyst, Answer
+from graphsentinel.service.logs import JsonLines
+from graphsentinel.service.problems import Problem
+from graphsentinel.signals.risk import account_risk, relation_risk
+from graphsentinel.store.operations import MINUTE, Context, analyses, explanation, find, instant, last_seq
+from graphsentinel.store.reviews import Decision, Source, Verdict, case_of, decide
+from graphsentinel.store.schema import Store, StoreError
+from tests.unit.service.serving import KEY, Clock, Toy, policy, sent, toy
+from tests.unit.store.samples import NOW, VOCABULARY, account
+
+START = NOW // MINUTE  # the minute from which the operations of these tests are counted
+SETTINGS = RiskSettings(group_threshold=0.3)
+DAY = 1440
+
+
+@pytest.fixture
+def clock() -> Clock:
+    return Clock()
+
+
+@pytest.fixture
+def model() -> Toy:
+    return toy()
+
+
+@pytest.fixture
+def analyst(store: Store, model: Toy, clock: Clock) -> Analyst:
+    return Analyst(store, model, None, KEY, clock)
+
+
+def at_close(delay: int = 360, version: str = "toy-close") -> Toy:
+    return toy(model_version=version, timing=Timing(moment=Moment.CLOSE, delay=delay))
+
+
+def refused(action: Callable[[], object]) -> tuple[int, str]:
+    """Return the status and the detail of the error that has to come."""
+    with pytest.raises(Problem) as caught:
+        action()
+    return caught.value.status_code, caught.value.detail
+
+
+def told(answer: Answer) -> object:
+    """Everything that an analysis says, without its number and its date."""
+    return replace(answer.analysis, analysis_id=0, created_at=0)
+
+
+def test_an_operation_is_kept_and_scored_with_what_happened_before(analyst: Analyst, clock: Clock) -> None:
+    first = analyst.receive(sent(0.2))
+    second = analyst.receive(sent(0.3, "t-2", payer=2, payee=3, minute=5))
+    assert (first.new, first.opened, first.analysis.score) == (True, False, 0.2)
+    assert first.analysis.detail.context == Context(events=0, truncated=False)
+    assert second.operation.raw == sent(0.3, "t-2", payer=2, payee=3, minute=5)
+    assert (second.operation.seq, second.operation.received_at, second.operation.usd_cents) == (
+        2,
+        clock.now,
+        30,
+    )
+    assert (second.analysis.cut, second.analysis.graph_seq) == (START + 5, 2)
+    assert second.analysis.score == pytest.approx(0.31)
+    assert second.analysis.detail.context == Context(events=1, truncated=False)
+    assert second.analysis.detail.inputs["payer_received_minutes_since_last"] == 5
+
+
+def test_what_happened_in_the_same_minute_or_later_is_not_seen(analyst: Analyst) -> None:
+    for number, minute in enumerate((0, 5, 6), start=1):
+        analyst.receive(sent(0.1, f"t-{number}", minute=minute))
+    assert analyst.receive(sent(0.1, "t-4", minute=5)).analysis.detail.context.events == 1
+
+
+def test_sending_it_again_returns_the_first_analysis(store: Store, model: Toy, clock: Clock) -> None:
+    analyst = Analyst(store, model, at_close(delay=0), KEY, clock)
+    first = analyst.receive(sent(0.2, minute=5))
+    analyst.receive(sent(0.2, "earlier", minute=0))
+    assert analyst.again("t-1", Moment.CLOSE).new
+    model.fails = True  # it is not even asked
+    again = analyst.receive(sent(0.2, minute=5))
+    assert (again.operation, again.analysis) == (first.operation, first.analysis)
+    assert not again.new
+    assert not again.opened
+
+
+def test_an_identifier_belongs_to_one_operation(analyst: Analyst, store: Store) -> None:
+    analyst.receive(sent(0.2))
+    status, _ = refused(lambda: analyst.receive(sent(0.2, payee=3)))
+    assert status == 409
+    with store.reading() as connection:
+        assert last_seq(connection) == 1
+        assert connection.execute("SELECT count(*) FROM account").fetchone()[0] == 2
+
+
+def test_the_clock_of_a_sender_may_be_five_minutes_ahead(
+    analyst: Analyst, store: Store, clock: Clock
+) -> None:
+    operation, limit = sent(0.2), clock.now + 5 * MINUTE
+    late = operation.model_copy(update={"event_time": instant(limit + 1)})
+    assert refused(lambda: analyst.receive(late))[0] == 422
+    with store.reading() as connection:
+        assert find(connection, "t-1") is None
+    assert analyst.receive(operation.model_copy(update={"event_time": instant(limit)})).new
+
+
+def test_a_currency_without_a_rate_is_kept(analyst: Analyst) -> None:
+    for number, name in enumerate(("Token", "nobody knows it"), start=1):
+        strange = sent(0.9, f"t-{number}").model_copy(update={"currency_paid": name})
+        answer = analyst.receive(strange)
+        assert (answer.operation.usd_cents, answer.operation.raw) == (-1, strange)
+        assert answer.analysis.detail.inputs["usd"] is None
+
+
+def test_an_operation_waits_for_a_model_that_fails(
+    analyst: Analyst, model: Toy, store: Store, tmp_path: Path, clock: Clock, caplog: pytest.LogCaptureFixture
+) -> None:
+    before = [sent(0.4, "t-1"), sent(0.4, "t-2", payer=2, payee=3, minute=1)]
+    failing = sent(0.6, "t-3", payer=3, payee=4, minute=9)
+    after = [sent(0.4, "t-4", payer=4, payee=5, minute=8), sent(0.4, "t-5", payer=1, payee=4, minute=10)]
+    healthy = Analyst(
+        Store.open(tmp_path / "healthy.sqlite3", VOCABULARY.currencies), toy(), None, KEY, clock
+    )
+    for one in before:
+        analyst.receive(one)
+        healthy.receive(one)
+    expected = healthy.receive(failing)
+
+    model.fails = True
+    for _ in range(2):
+        status, detail = refused(lambda: analyst.receive(failing))
+        assert (status, "kept" in detail) == (503, True)
+    model.fails = False
+    for one in after:
+        analyst.receive(one)
+    with store.reading() as connection:
+        kept = find(connection, "t-3")
+        assert kept is not None
+        assert analyses(connection, kept.seq) == []
+    answer = analyst.receive(failing)
+    assert (answer.new, answer.opened) == (True, True)
+    assert told(answer) == told(expected)
+    healthy.store.close()
+
+    lines = [JsonLines().format(record) for record in caplog.records]
+    assert len(lines) == 2
+    assert all('"error": "MemoryError"' in line and "serving.py" in line for line in lines)
+    assert "no room" not in "".join(lines)  # what the model says can repeat what somebody sent
+
+
+@pytest.mark.parametrize("nonsense", [float("nan"), 1.5, -0.1])
+def test_a_model_that_answers_nonsense_has_failed(nonsense: float, analyst: Analyst, model: Toy) -> None:
+    model.capricious = {20: nonsense}
+    assert refused(lambda: analyst.receive(sent(0.2)))[0] == 503
+
+
+def test_the_risk_around_it_comes_from_the_operations_that_it_could_see(analyst: Analyst) -> None:
+    first = analyst.receive(sent(0.1, "t-1", payer=1, payee=2, minute=0)).operation
+    analyst.receive(sent(0.2, "t-2", payer=2, payee=1, minute=3))
+    analyst.receive(sent(0.4, "t-3", payer=3, payee=1, minute=4))
+    analyst.receive(sent(0.2, "t-4", payer=1, payee=2, minute=9))  # later than the next one
+    answer = analyst.receive(sent(0.25, "t-5", payer=1, payee=2, minute=7))
+
+    def events(*rows: tuple[int, int, float]) -> ScoredEvents:
+        seq, minute = (np.array([row[place] for row in rows], dtype=np.int64) for place in (0, 1))
+        ends = np.full(len(rows), first.payer_id), np.full(len(rows), first.payee_id)
+        score = np.array([row[2] for row in rows])
+        return ScoredEvents(seq, minute + START, *ends, usd_cents=seq, probability=score)
+
+    # The scores of t-2 and t-3 already count one and two earlier operations.
+    third = 0.4 + 2 / 100
+    payer = account_risk(
+        events((1, 0, 0.1), (2, 3, 0.21), (3, 4, third)), first.payer_id, START + 7, SETTINGS
+    )
+    payee = account_risk(events((1, 0, 0.1), (2, 3, 0.21)), first.payee_id, START + 7, SETTINGS)
+    signals = answer.analysis.detail.signals
+    assert (signals.payer.risk, signals.payer.interval, signals.payer.events) == (
+        payer.risk,
+        payer.interval,
+        3,
+    )
+    assert (signals.payee.risk, signals.payee.interval, signals.payee.events) == (
+        payee.risk,
+        payee.interval,
+        2,
+    )
+    both = relation_risk(payer, payee, 1)
+    assert (signals.relation.risk, signals.relation.earlier_events) == (both.risk, 1)  # from 1 to 2, only t-1
+    assert signals.group is None  # it is not risky enough: 0.28
+
+
+def test_an_account_that_pays_itself_is_both_ends(analyst: Analyst) -> None:
+    for number in (1, 2):
+        answer = analyst.receive(sent(0.2, f"t-{number}", payer=1, payee=1, minute=number))
+    signals = answer.analysis.detail.signals
+    assert signals.payer == signals.payee
+    assert signals.payer.events == 1
+
+
+def test_its_group_joins_the_risky_operations_that_share_accounts(analyst: Analyst) -> None:
+    analyst.receive(sent(0.9, "old", payer=3, payee=7, minute=-8 * DAY))
+    analyst.receive(sent(0.4, "t-1", payer=1, payee=2, minute=0))
+    analyst.receive(sent(0.4, "t-2", payer=2, payee=3, minute=1))
+    analyst.receive(sent(0.4, "elsewhere", payer=5, payee=6, minute=2))
+    analyst.receive(sent(0.1, "harmless", payer=3, payee=4, minute=3))
+    answer = analyst.receive(sent(0.6, "t-3", payer=3, payee=7, minute=4))
+    scores = (0.4, 0.42, 0.63)  # with the earlier operations that each one could see
+    group = answer.analysis.detail.signals.group
+    assert group is not None
+    assert group.latest == ("t-1", "t-2", "t-3")
+    assert (group.operations, group.accounts, group.usd_cents) == (3, 4, 140)
+    assert (group.first_minute, group.last_minute) == (START, START + 4)
+    assert group.expected_illicit == pytest.approx(sum(scores))
+    assert group.density == pytest.approx(sum(scores) / 3)
+    assert not group.truncated
+
+
+def test_a_group_that_nobody_follows_to_its_end_says_so(
+    analyst: Analyst, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for number in range(1, 5):
+        analyst.receive(sent(0.4, f"t-{number}", payer=number, payee=number + 1, minute=number))
+    monkeypatch.setattr(analysis, "GROUP_ACCOUNTS", 3)
+    group = analyst.receive(sent(0.6, "last", payer=5, payee=6, minute=9)).analysis.detail.signals.group
+    assert group is not None
+    assert group.truncated
+    assert group.latest == ("t-3", "t-4", "last")
+
+
+@pytest.mark.parametrize(
+    ("score", "chances", "expected"),
+    [
+        (0.5, {}, (Source.SCORE, False)),
+        (0.5, {"blind": 1}, (Source.SCORE, True)),
+        (0.4, {"blind": 1}, None),
+        (0.4, {"audit": 1}, (Source.AUDIT, True)),
+    ],
+)
+def test_a_case_is_opened_for_an_alert_and_for_an_audit(
+    score: float,
+    chances: dict[str, float],
+    expected: tuple[Source, bool] | None,
+    store: Store,
+    clock: Clock,
+) -> None:
+    analyst = Analyst(store, toy(policy=policy(**chances)), None, KEY, clock)
+    answer = analyst.receive(sent(score))
+    assert answer.analysis.detail.alert is (score >= 0.5)
+    assert answer.opened is (expected is not None)
+    with store.reading() as connection:
+        case = case_of(connection, answer.operation.seq)
+    assert (case and (case.source, case.blind)) == expected
+    if case:
+        assert (case.analysis_id, case.policy_version) == (answer.analysis.analysis_id, "toy-policy")
+
+
+def test_a_score_that_somebody_has_to_guess_is_left_out_of_the_risks(store: Store, clock: Clock) -> None:
+    analyst = Analyst(store, toy(policy=policy(blind=1)), None, KEY, clock)
+    hidden = analyst.receive(sent(0.9)).analysis.analysis_id
+    before = analyst.receive(sent(0.2, "t-2", minute=2)).analysis.detail.signals.payer
+    with store.writing() as connection:
+        verdict = Decision(expected_version=0, verdict=Verdict.LICIT, reason="It is a salary")
+        decide(connection, hidden, "somebody", "k", verdict, clock.now)
+    after = analyst.receive(sent(0.2, "t-3", minute=3)).analysis.detail.signals.payer
+    assert (before.events, before.withheld) == (0, 1)
+    assert (after.events, after.withheld) == (2, 0)
+    assert after.risk > before.risk
+
+
+def test_what_arrived_later_can_change_an_analysis(analyst: Analyst, clock: Clock) -> None:
+    first = analyst.receive(sent(0.3, minute=9))
+    same = analyst.again("t-1", Moment.ARRIVAL)
+    assert (same.analysis, same.new) == (first.analysis, False)
+    analyst.receive(sent(0.3, "others", payer=5, payee=6))
+    assert not analyst.again("t-1", Moment.ARRIVAL).new  # it would say the same
+    analyst.receive(sent(0.3, "late", payer=2, payee=5, minute=4))
+    clock.now += MINUTE
+    second = analyst.again("t-1", Moment.ARRIVAL)
+    assert (second.new, second.analysis.graph_seq, second.analysis.created_at) == (True, 3, clock.now)
+    assert second.analysis.cut == first.analysis.cut
+    assert second.analysis.score == pytest.approx(0.31)
+    assert not analyst.again("t-1", Moment.ARRIVAL).new
+
+
+def test_at_close_it_sees_what_happened_next_and_never_itself(store: Store, model: Toy, clock: Clock) -> None:
+    analyst = Analyst(store, model, at_close(delay=360), KEY, clock)
+    analyst.receive(sent(0.3))
+    for number, minute in enumerate((359, 360), start=2):
+        clock.now = NOW + minute * MINUTE
+        analyst.receive(sent(0.3, f"t-{number}", payer=2, payee=3, minute=minute))
+    clock.now = NOW + 360 * MINUTE - 1
+    status, detail = refused(lambda: analyst.again("t-1", Moment.CLOSE))
+    assert status == 409
+    assert instant(NOW + 360 * MINUTE).isoformat() in detail
+    clock.now += 1
+    answer = analyst.again("t-1", Moment.CLOSE)
+    assert (answer.new, answer.analysis.model_version) == (True, "toy-close")
+    assert (answer.analysis.cut, answer.analysis.graph_seq) == (START + 360, 3)
+    assert answer.analysis.score == pytest.approx(0.31)
+
+
+def test_without_the_operation_or_the_model_there_is_nothing_to_analyse(analyst: Analyst) -> None:
+    analyst.receive(sent(0.3))
+    assert refused(lambda: analyst.again("t-2", Moment.ARRIVAL))[0] == 404
+    assert refused(lambda: analyst.again("t-1", Moment.CLOSE))[0] == 409
+
+
+def test_a_later_analysis_opens_a_case_that_is_not_blind_and_never_a_second_one(
+    store: Store, clock: Clock
+) -> None:
+    analyst = Analyst(store, toy(policy=policy(threshold=0.31, audit=0, blind=1)), None, KEY, clock)
+    assert not analyst.receive(sent(0.3, minute=9)).opened
+    openings = list[bool]()
+    for number in range(2):
+        analyst.receive(sent(0.1, f"late-{number}", payer=2, payee=5, minute=number))
+        openings.append(analyst.again("t-1", Moment.ARRIVAL).opened)
+    assert openings == [True, False]
+    with store.reading() as connection:
+        case = case_of(connection, 1)
+        assert case is not None
+        assert not case.blind  # its score was already in sight
+        assert case.analysis_id == analyses(connection, 1)[1].analysis_id
+
+
+def test_an_explanation_is_worked_out_once_and_looks_at_what_was_seen(
+    analyst: Analyst, model: Toy, store: Store
+) -> None:
+    analyst.receive(sent(0.3))
+    answer = analyst.receive(sent(0.49, "t-2", minute=5))
+    analyst.receive(sent(0.3, "late", minute=2))
+    found = analyst.explain(answer.operation, answer.analysis)
+    assert found is not None
+    assert (found.probability, found.candidates) == (answer.analysis.score, 1)
+    assert [(one.event, round(one.delta, 6)) for one in found.events] == [(1, 0.01)]
+    assert found.counterfactual == (1,)  # without t-1 it would not reach 0.5
+    asked = model.asked
+    assert analyst.explain(answer.operation, answer.analysis) == found
+    assert model.asked == asked
+    with store.reading() as connection:
+        assert explanation(connection, answer.analysis.analysis_id) == found
+
+
+def test_there_is_no_explanation_without_its_model(
+    analyst: Analyst, model: Toy, store: Store, clock: Clock, caplog: pytest.LogCaptureFixture
+) -> None:
+    answer = analyst.receive(sent(0.3))
+    newer = Analyst(store, toy(model_version="toy-2"), None, KEY, clock)
+    assert newer.explain(answer.operation, answer.analysis) is None
+    model.fails = True
+    assert analyst.explain(answer.operation, answer.analysis) is None
+    (record,) = caplog.records
+    assert record.levelno == logging.ERROR
+    model.fails = False
+    assert analyst.explain(answer.operation, answer.analysis) is not None
+
+
+def test_an_account_tells_its_activity_its_risk_and_its_partners(analyst: Analyst, clock: Clock) -> None:
+    analyst.receive(sent(0.2, "t-1", payer=1, payee=2, minute=-2 * DAY))
+    analyst.receive(sent(0.2, "t-2", payer=1, payee=3, minute=0))
+    analyst.receive(sent(0.2, "t-3", payer=2, payee=1, minute=5))
+    clock.now = NOW + 5 * MINUTE + 1  # the operation of this minute counts
+    one = account(1)
+    found = analyst.account(11, "A-1", None)
+    assert found.cut == START + 6
+    assert found.activity == {
+        (Direction.SENT, DAY): Activity(1, 20, 1),
+        (Direction.SENT, 7 * DAY): Activity(2, 40, 2),
+        (Direction.RECEIVED, DAY): Activity(1, 20, 1),
+        (Direction.RECEIVED, 7 * DAY): Activity(1, 20, 1),
+    }
+    assert (found.risk.events, found.risk.withheld) == (3, 0)
+    assert [(one.account.number, one.sent, one.received) for one in found.partners] == [
+        ("A-2", 1, 1),
+        ("A-3", 1, 0),
+    ]
+    earlier = analyst.account(11, "A-1", instant(NOW - MINUTE))
+    assert earlier.cut == START
+    assert (earlier.risk.events, len(earlier.partners)) == (1, 1)
+    assert one["number"] == "A-1"
+    assert refused(lambda: analyst.account(11, "A-2", None))[0] == 404
+
+
+def test_it_does_not_start_with_a_model_that_does_not_fit(store: Store, model: Toy, clock: Clock) -> None:
+    others = VOCABULARY.model_copy(update={"currencies": VOCABULARY.currencies[:2]})
+    with pytest.raises(StoreError, match="toy-close does not score at arrival"):
+        Analyst(store, at_close(), None, KEY, clock)
+    with pytest.raises(StoreError, match="toy-1 does not score at close"):
+        Analyst(store, model, model, KEY, clock)
+    with pytest.raises(StoreError, match="other rates"):
+        Analyst(store, toy(vocabulary=others), None, KEY, clock)
+    Analyst(store, model, at_close(), KEY, clock)
+    Analyst(store, toy(), at_close(), KEY, clock)  # the same ones, once it starts again
+    with pytest.raises(StoreError, match="under the name toy-close"):
+        Analyst(store, model, at_close(delay=1), KEY, clock)
