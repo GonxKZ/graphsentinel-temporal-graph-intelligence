@@ -29,7 +29,8 @@ def _place(downloads: Path, contents: Mapping[str, bytes]) -> list[RemoteFile]:
     for path, content in contents.items():
         (downloads / path).parent.mkdir(parents=True, exist_ok=True)
         (downloads / path).write_bytes(content)
-        url, sha = f"https://example.org/{path}", sha256(content).hexdigest()
+        # No name that ends in `.invalid` exists, so a test that lacks a file cannot download another one.
+        url, sha = f"https://nobody.invalid/{path}", sha256(content).hexdigest()
         files.append(RemoteFile(path=path, url=url, size=len(content), sha256=sha))
     return files
 

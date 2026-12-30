@@ -15,7 +15,7 @@ TABLE = pl.DataFrame({"minute": [1, 2, 3], "laundering": [False, True, False]})
 CONTENT = b"1\n2\n"
 ORIGINAL = RemoteFile(
     path="invented/minutes.csv",
-    url="https://example.org/minutes.csv",
+    url="https://nobody.invalid/minutes.csv",
     size=4,
     sha256=sha256(CONTENT).hexdigest(),
 )
