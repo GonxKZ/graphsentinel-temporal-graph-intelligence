@@ -5,6 +5,7 @@ from dataclasses import replace
 import numpy as np
 import pytest
 import torch
+from pydantic import ValidationError
 from torch import Tensor
 
 from graphsentinel.contracts.detectors import TrainingWindow
@@ -12,7 +13,8 @@ from graphsentinel.contracts.timing import Moment, Timing
 from graphsentinel.data.synthetic import synthetic_transactions
 from graphsentinel.detectors.ancestor_transformer import AncestorTransformer, AncestorTransformerParams
 from graphsentinel.nn.graphs import GraphTensors
-from graphsentinel.nn.relatives import FAR, relatives
+from graphsentinel.nn.relatives import FAR, RelativesTransformer, TransformerParams, relatives
+from graphsentinel.nn.training import seeded
 from tests.support.ranking import average_precision
 from tests.unit.nn.graphs import doubled, drawn, edges, numbers
 
@@ -79,6 +81,21 @@ def test_reordering_the_transactions_does_not_change_who_is_near(both_ways: bool
     )
 
 
+def test_an_empty_place_is_not_read() -> None:
+    """The ones that are left over point to the first transaction, which has nothing to do with the rest."""
+    seeded(0)
+    params = TransformerParams(hidden=8, relatives=4)
+    network = RelativesTransformer(1, params, both_ways=True).double().eval()
+    graph = drawn([[0.0], [1.0], [2.0]], [(1, 2)])
+    who = relatives(graph, torch.tensor([1, 2]), 4, both_ways=True)
+    plain, stranger, relative = (
+        network(graph.columns + torch.tensor(change).double()[:, None], who).detach()
+        for change in ([0, 0, 0], [5, 0, 0], [0, 5, 0])
+    )
+    assert torch.equal(plain, stranger)
+    assert (plain != relative).all()
+
+
 @pytest.mark.parametrize("moment", list(Moment))
 def test_it_reads_the_ancestors(moment: Moment) -> None:
     """With the same recipe and nobody to look at, it is a plain network. The relatives have to pay off."""
@@ -111,3 +128,8 @@ def test_the_batch_does_not_change_a_score() -> None:
         *(f"{name}_layer_{place}" for name in ("energy", "rank") for place in (1, 2)),
         *(f"jacobian_hop_{hops}" for hops in range(4)),
     }
+
+
+def test_the_heads_share_out_the_vector() -> None:
+    with pytest.raises(ValidationError, match="share out"):
+        AncestorTransformerParams(hidden=30, heads=4)

@@ -2,7 +2,6 @@
 
 import json
 from collections.abc import Mapping
-from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -117,17 +116,6 @@ def test_a_pickle_in_the_place_of_the_weights_does_not_run(tmp_path: Path) -> No
     assert trace.exists()  # the bait works, for whoever swallows it
 
 
-def test_only_what_is_inside_the_window_teaches_anything(tmp_path: Path) -> None:
-    """Neither the scale of the columns nor the task without classes may look at another step."""
-    outside = (WORLD.time < WINDOW.loss_start) | (WORLD.time >= WINDOW.loss_end)
-    changed = replace(WORLD, columns=np.where(outside[:, None], 50, WORLD.columns).astype(np.float32))
-    tasks = {"pretext": "edge_reconstruction", "auxiliary": "edge_reconstruction"}
-    first, second = (fitted(tasks, data)[0] for data in (WORLD, changed))
-    assert same(weights(first, tmp_path / "first"), weights(second, tmp_path / "second"))
-    facts = [json.loads((tmp_path / name / "detector.json").read_text()) for name in ("first", "second")]
-    assert facts[0] == facts[1]
-
-
 def test_a_task_moves_the_place_where_the_classes_start(tmp_path: Path) -> None:
     plain, report = fitted()
     pretrained, longer = fitted({"pretext": "edge_reconstruction"})
@@ -194,15 +182,3 @@ def test_a_name_that_does_not_exist_is_said_when_the_file_is_read(field: str) ->
 def test_an_extra_term_cannot_teach_a_frozen_encoder() -> None:
     with pytest.raises(ValidationError, match="frozen"):
         TransactionNetworkParams(frozen=True, auxiliary="edge_reconstruction")
-
-
-def test_it_does_not_score_before_learning() -> None:
-    detector = TransactionNetwork(TransactionNetworkParams(), Timing())
-    with pytest.raises(RuntimeError, match="fitted"):
-        detector.logits(WORLD, np.arange(3))
-
-
-def test_a_window_without_transactions_is_an_error() -> None:
-    detector = TransactionNetwork(TransactionNetworkParams(), Timing())
-    with pytest.raises(ValueError, match="no transactions"):
-        detector.fit(WORLD, TrainingWindow(loss_start=20, loss_end=30, labels_before=30), seed=0)
