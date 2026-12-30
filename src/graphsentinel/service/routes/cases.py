@@ -31,9 +31,9 @@ def look(
 
 
 @router.get("/v1/cases/{analysis_id}", responses=problems(401, 403, 404, 422))
-def read(analysis_id: CaseId, _: Reviewer, analyst: Running) -> cases.Sheet:
+async def read(analysis_id: CaseId, _: Reviewer, analyst: Running) -> cases.Sheet:
     """Tell a case. A blind one has no score, no source and no explanation until somebody decides it."""
-    return cases.sheet(analyst, analysis_id)
+    return await cases.sheet(analyst, analysis_id)
 
 
 @router.post(

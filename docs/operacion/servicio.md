@@ -101,7 +101,7 @@ La operación, su análisis y su caso se guardan juntos o no se guarda nada. Cua
 - **Repetir un envío no duplica nada.** La misma operación recibe un 200 con su primer análisis. Otra distinta con el mismo identificador, un 409.
 - **Si el modelo falla, responde 503** y la operación queda guardada. Hay que volver a enviarla: sale el análisis que habría salido entonces, aunque hayan llegado otras.
 - **Una que llega tarde no cambia lo ya dicho.** `POST …/analyses` pide otro análisis con todo lo que ha llegado. El primero se queda, y es el que cuenta en el riesgo de las cuentas.
-- **La explicación se calcula después de responder**, si se ha abierto un caso. La de cualquier otra operación espera a que alguien la lea, y esa primera lectura tarda más.
+- **La explicación se calcula aparte**, si se ha abierto un caso. La de cualquier otra operación espera a que alguien la lea, y esa primera lectura tarda más. Se hacen de una en una y van delante las que alguien está esperando. Las que queden sin hacer al parar el servicio se harán cuando alguien las lea.
 
 ### Rutas
 
@@ -216,7 +216,7 @@ Habla HTTP sin cifrar y no limita cuántas peticiones acepta. Antes de abrirlo a
 
 ## Lo que se ha probado y lo que no
 
-En cada cambio, el CI mata el proceso veinticinco veces a media escritura, y también el contenedor: ninguna respuesta que se hubiera dado se pierde. Envía 1.500 operaciones en desorden y vuelve a leer lo que vio cada una. Manda al contenedor cuarenta operaciones a la vez, las que puede atender. Lanza doce decisiones a la vez sobre un caso, y vale una. Y recorre todas las rutas con entradas absurdas sin conseguir un error 500.
+En cada cambio, el CI mata el proceso veinticinco veces a media escritura, y también el contenedor: ninguna respuesta que se hubiera dado se pierde. Envía 1.500 operaciones en desorden y vuelve a leer lo que vio cada una. Manda al contenedor cuarenta operaciones a la vez, las que puede atender. Lanza doce decisiones a la vez sobre un caso, y vale una. Con cincuenta lecturas esperando su explicación, sigue recibiendo operaciones. Y recorre todas las rutas con entradas absurdas sin conseguir un error 500.
 
 No hemos medido:
 

@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Query, Request, Response
+from fastapi import APIRouter, Query, Request, Response
 
 from graphsentinel.contracts.timing import Moment, Strict
 from graphsentinel.service import cases
@@ -29,12 +29,7 @@ class Asked(Strict):
     },
 )
 def receive(
-    raw: RawOperation,
-    _: Sender,
-    analyst: Running,
-    request: Request,
-    response: Response,
-    background: BackgroundTasks,
+    raw: RawOperation, _: Sender, analyst: Running, request: Request, response: Response
 ) -> cases.ShownAnalysis:
     """Keep an operation and score it with what happened before it.
 
@@ -44,15 +39,13 @@ def receive(
     answer = analyst.receive(raw)
     request.state.operation = answer.operation.seq  # for the log: which operations each token has sent
     response.status_code = 201 if answer.new else 200
-    if answer.opened:  # somebody will read it, and it takes too long to wait for it here
-        background.add_task(analyst.explain, answer.operation, answer.analysis)
     return cases.answered(answer)
 
 
 @router.get("/v1/transactions/{tx_id}", responses=problems(401, 403, 404, 422))
-def read(tx_id: Name, _: Reader, analyst: Running) -> cases.Report:
+async def read(tx_id: Name, _: Reader, analyst: Running) -> cases.Report:
     """Tell an operation and its analyses. The last one comes with its explanation."""
-    return cases.report(analyst, tx_id)
+    return await cases.report(analyst, tx_id)
 
 
 @router.get("/v1/transactions/{tx_id}/context", responses=problems(401, 403, 404, 422))
@@ -76,11 +69,9 @@ def context(
     },
 )
 def analyse(
-    tx_id: Name, asked: Asked, _: Sender, analyst: Running, response: Response, background: BackgroundTasks
+    tx_id: Name, asked: Asked, _: Sender, analyst: Running, response: Response
 ) -> cases.ShownAnalysis:
     """Analyse an operation again with everything that has arrived until now."""
     answer = analyst.again(tx_id, asked.moment)
     response.status_code = 201 if answer.new else 200
-    if answer.opened:
-        background.add_task(analyst.explain, answer.operation, answer.analysis)
     return cases.answered(answer)

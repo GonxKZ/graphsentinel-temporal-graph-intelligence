@@ -2,7 +2,7 @@
 
 import threading
 import time
-from collections.abc import Generator, Mapping
+from collections.abc import Callable, Generator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any, Final
@@ -101,6 +101,14 @@ def sent(
     probability: float, tx_id: str = "t-1", payer: int = 1, payee: int = 2, minute: int = 0
 ) -> RawOperation:
     return RawOperation.model_validate(body(probability, tx_id, payer, payee, minute))
+
+
+def wait_until(done: Callable[[], bool], otherwise: str) -> None:
+    """Wait for what another thread has to do."""
+    limit = time.monotonic() + 60
+    while not done():
+        assert time.monotonic() < limit, otherwise
+        time.sleep(0.01)
 
 
 @dataclass

@@ -10,7 +10,7 @@
     },
     "viewBox": [
       1080,
-      740
+      772
     ]
   },
   "participants": [
@@ -31,6 +31,12 @@
       "type": "backend",
       "label": "service/",
       "sublabel": "analysis.py"
+    },
+    {
+      "id": "turns",
+      "type": "backend",
+      "label": "service/",
+      "sublabel": "turns.py: otro hilo"
     },
     {
       "id": "model",
@@ -58,12 +64,12 @@
     },
     {
       "from": 498,
-      "to": 550,
+      "to": 576,
       "label": "Respuesta"
     },
     {
-      "from": 558,
-      "to": 662,
+      "from": 588,
+      "to": 694,
       "label": "Después"
     }
   ],
@@ -139,10 +145,18 @@
       "variant": "emphasis"
     },
     {
+      "id": "explain",
+      "from": "analyst",
+      "to": "turns",
+      "y": 506,
+      "label": "ask, si hay caso",
+      "variant": "dashed"
+    },
+    {
       "id": "answer",
       "from": "analyst",
       "to": "route",
-      "y": 512,
+      "y": 538,
       "label": "el análisis",
       "variant": "return"
     },
@@ -150,23 +164,23 @@
       "id": "created",
       "from": "route",
       "to": "sender",
-      "y": 536,
+      "y": 562,
       "label": "201; 503 si falló el modelo",
       "variant": "return"
     },
     {
-      "id": "explain",
-      "from": "route",
+      "id": "turn",
+      "from": "turns",
       "to": "analyst",
-      "y": 582,
-      "label": "explain, si hay caso",
+      "y": 612,
+      "label": "le toca: explicarla",
       "variant": "dashed"
     },
     {
       "id": "again",
       "from": "analyst",
       "to": "model",
-      "y": 612,
+      "y": 644,
       "label": "assess sin cada anterior",
       "variant": "dashed"
     },
@@ -174,7 +188,7 @@
       "id": "save",
       "from": "analyst",
       "to": "store",
-      "y": 646,
+      "y": 678,
       "label": "guarda la explicación",
       "variant": "dashed"
     }
@@ -183,19 +197,25 @@
     {
       "participant": "route",
       "from": 180,
-      "to": 588,
+      "to": 568,
       "type": "frontend"
     },
     {
       "participant": "analyst",
       "from": 214,
-      "to": 518,
+      "to": 544,
+      "type": "backend"
+    },
+    {
+      "participant": "turns",
+      "from": 606,
+      "to": 684,
       "type": "backend"
     },
     {
       "participant": "analyst",
-      "from": 582,
-      "to": 652,
+      "from": 612,
+      "to": 684,
       "type": "backend"
     },
     {

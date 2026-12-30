@@ -1,10 +1,10 @@
 """Scores the operations that arrive, explains the answers and works out the risk around them."""
 
 import sqlite3
-import threading
 import time
 from collections import deque
 from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import Future
 from dataclasses import dataclass, fields
 from datetime import datetime
 from typing import Annotated, Final
@@ -23,6 +23,7 @@ from graphsentinel.explain.occlusion import CANDIDATES_PER_ACCOUNT, explain
 from graphsentinel.graph.columns import DAY, WEEK
 from graphsentinel.service.logs import LOGGER, failure
 from graphsentinel.service.problems import Problem
+from graphsentinel.service.turns import Turns
 from graphsentinel.signals.risk import account_risk, relation_risk, risky_groups
 from graphsentinel.store.history import SqliteHistory
 from graphsentinel.store.operations import (
@@ -105,7 +106,8 @@ class Analyst:
         clock: Callable[[], int] = microseconds_now,
     ) -> None:
         self.store, self.now, self._audit_key = store, clock, audit_key
-        self._explaining = threading.Lock()
+        # Each explanation holds a connection for long. One at a time, the others are for whoever reads.
+        self._explanations = Turns("explanations")
         self._models = {Moment.ARRIVAL: arrival} | ({} if close is None else {Moment.CLOSE: close})
         for moment, model in self._models.items():
             told = model.manifest
@@ -114,6 +116,11 @@ class Analyst:
             store.check_rates(told.vocabulary.currencies)
             with store.writing() as connection:
                 register(connection, told, clock())
+
+    def close(self) -> None:
+        """Finish the explanation that has started, forget the others and close the store."""
+        self._explanations.close()
+        self.store.close()
 
     def receive(self, raw: RawOperation) -> Answer:
         """Keep an operation and score it with what it can see, or return what was said of it before."""
@@ -129,7 +136,7 @@ class Analyst:
             elif before := analyses(connection, kept.seq):
                 return Answer(kept, before[0], new=False, opened=False)
             answer = self._analyse(connection, kept, Moment.ARRIVAL, kept.seq)
-        return _given(answer)
+        return self._given(answer)
 
     def again(self, tx_id: str, moment: Moment) -> Answer:
         """Analyse an operation with everything that has arrived, unless that has nothing new to say."""
@@ -141,7 +148,7 @@ class Analyst:
             if self.now() < ready:
                 raise Problem(409, f"That analysis has to wait until {instant(ready).isoformat()}.")
             answer = self._analyse(connection, operation, moment, last_seq(connection))
-        return _given(answer)
+        return self._given(answer)
 
     def _analyse(
         self, connection: sqlite3.Connection, operation: StoredOperation, moment: Moment, graph_seq: int
@@ -169,21 +176,39 @@ class Analyst:
         open_case(connection, analysis, due, policy.version, self.now())
         return Answer(operation, analysis, new=True, opened=True)
 
-    def explain(self, operation: StoredOperation, analysis: StoredAnalysis) -> Explanation | None:
-        """Return the explanation of an analysis, and work it out if nobody had asked for it.
+    def _given(self, answer: Answer | None) -> Answer:
+        """Give an analysis, out of the transaction that keeps it. None: the model has failed."""
+        if answer is None:
+            raise Problem(
+                503, "The model has failed. The operation is kept: send this again.", {"Retry-After": "5"}
+            )
+        if answer.opened:  # somebody will read it, and it takes too long to wait for it here
+            self._later(answer.operation, answer.analysis, somebody_waits=False)
+        return answer
+
+    def explain(self, operation: StoredOperation, analysis: StoredAnalysis) -> Future[Explanation | None]:
+        """Promise the explanation of an analysis, which is worked out if nobody had asked for it.
 
         It looks at what the analysis saw, so it is the same whenever it is made. There is none when the
         model of the analysis is not loaded any more, or when it fails.
         """
-        if kept := self._explained(analysis):
-            return kept
-        # Each one holds a connection for long. One at a time, the others are left for whoever reads.
-        with self._explaining:
-            return self._explained(analysis) or self._work_out(operation, analysis)
+        kept = self._explained(analysis)
+        if kept is None:
+            return self._later(operation, analysis, somebody_waits=True)
+        done = Future[Explanation | None]()
+        done.set_result(kept)
+        return done
 
     def _explained(self, analysis: StoredAnalysis) -> Explanation | None:
         with self.store.reading() as connection:
             return explanation(connection, analysis.analysis_id)
+
+    def _later(
+        self, operation: StoredOperation, analysis: StoredAnalysis, *, somebody_waits: bool
+    ) -> Future[Explanation | None]:
+        return self._explanations.ask(
+            lambda: self._work_out(operation, analysis), somebody_waits=somebody_waits
+        )
 
     def _work_out(self, operation: StoredOperation, analysis: StoredAnalysis) -> Explanation | None:
         versions = {model.manifest.model_version: model for model in self._models.values()}
@@ -192,6 +217,8 @@ class Analyst:
         model = versions[analysis.model_version]
         vocabulary = model.manifest.vocabulary
         try:
+            if kept := self._explained(analysis):
+                return kept  # somebody else has asked for it meanwhile
             with self.store.reading() as connection:
                 view = _view(connection, vocabulary, operation, analysis.cut, analysis.graph_seq)
                 found = explain(model, operation.coded(vocabulary), view)
@@ -226,15 +253,6 @@ class Analyst:
                     connection, account, since=cut - WEEK, cut=cut, graph_seq=now, limit=PARTNERS
                 ),
             )
-
-
-def _given(answer: Answer | None) -> Answer:
-    """Tell that the model failed out of the transaction, which keeps the operation for the next ones."""
-    if answer is None:
-        raise Problem(
-            503, "The model has failed. The operation is kept: send this again.", {"Retry-After": "5"}
-        )
-    return answer
 
 
 def existing(connection: sqlite3.Connection, tx_id: str) -> StoredOperation:

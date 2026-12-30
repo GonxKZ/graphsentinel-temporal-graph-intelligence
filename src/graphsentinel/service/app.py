@@ -72,7 +72,7 @@ def serve(settings: ServiceSettings) -> None:
         log_config=None,  # its lines go through ours
         access_log=False,  # it would write the path, and there are accounts in it
         server_header=False,
-        timeout_graceful_shutdown=8,  # seconds; Docker waits for 10 before it kills
+        timeout_graceful_shutdown=5,  # seconds; an explanation may need a few more, and Docker kills after 10
     )
 
 
@@ -99,7 +99,7 @@ def build(analyst: Analyst, tokens: Tokens, session_key: bytes) -> FastAPI:
     @asynccontextmanager
     async def life(_: FastAPI) -> AsyncGenerator[None]:
         yield
-        analyst.store.close()
+        analyst.close()
 
     app = FastAPI(
         title="GraphSentinel",

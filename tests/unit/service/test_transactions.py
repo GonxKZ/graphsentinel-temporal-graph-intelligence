@@ -1,14 +1,21 @@
 """The routes of the operations, asked over HTTP."""
 
-import time
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
+from typing import Any
 
 import pytest
 
+from graphsentinel.contracts.explanations import Explanation
 from graphsentinel.contracts.timing import Moment, Timing
+from graphsentinel.service import analysis
+from graphsentinel.service.analysis import Analyst
 from graphsentinel.store.operations import MINUTE, explanation, instant
 from graphsentinel.store.schema import Store
-from tests.unit.service.serving import Service, body, serving, toy
+from tests.unit.service.serving import Service, body, serving, toy, wait_until
 from tests.unit.store.samples import NOW
+
+CROWD = 50  # more than the threads that every route shares
 
 
 def at(minute: int) -> str:
@@ -163,15 +170,51 @@ def test_the_explanation_of_an_alert_is_ready_before_anybody_asks(store: Store) 
             service.send(body(0, f"late-{number}"))
         again = service.ask("sender", "POST", "/v1/transactions/t-1/analyses", json={"moment": "arrival"})
         second = again.json()["analysis_id"]  # with two more in its past, it is an alert too
-        limit = time.monotonic() + 60
-        while not (_explained(store, first) and _explained(store, second)):
-            assert time.monotonic() < limit, "nobody has explained the alerts"
-            time.sleep(0.01)
+        wait_until(
+            lambda: _explained(store, first) and _explained(store, second), "nobody has explained the alerts"
+        )
         assert not _explained(store, quiet)
         asked = model.asked
         for number in (1, 2):
             service.read("reader", f"/v1/transactions/t-{number}")
         assert model.asked == asked
+
+
+@pytest.mark.parametrize(("who", "path"), [("reader", "/v1/transactions/t-{}"), ("reviewer", "/v1/cases/{}")])
+def test_whoever_waits_for_an_explanation_does_not_stop_the_others(
+    who: str, path: str, store: Store, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    explain, ask, may_go_on = analysis.explain, Analyst.explain, Event()
+    made, waiting = list[object](), list[object]()
+
+    def slow(*asked: Any) -> Explanation:
+        assert may_go_on.wait(60)
+        made.append(asked)
+        return explain(*asked)
+
+    def counted(*asked: Any, **how: Any) -> Any:
+        waiting.append(asked)
+        return ask(*asked, **how)
+
+    monkeypatch.setattr(analysis, "explain", slow)
+    everybody = range(1, CROWD + 1)
+    with serving(store, toy()) as service, ThreadPoolExecutor(CROWD) as people:
+        try:
+            for number in everybody:  # each one opens a case, whose explanation has to wait
+                service.send(body(0.6, f"t-{number}", payer=2 * number, payee=2 * number + 1))
+            monkeypatch.setattr(Analyst, "explain", counted)
+            reads = [people.submit(service.read, who, path.format(number)) for number in everybody]
+            wait_until(lambda: len(waiting) == CROWD, "some of them have not even been attended")
+            assert service.ask(None, "GET", "/healthz").status_code == 200
+            service.send(body(0.1, "another"))
+            assert not any(one.done() for one in reads)
+        finally:
+            may_go_on.set()
+        for one in reads:
+            found = one.result()
+            last = found["analysis"] if "analysis" in found else found["analyses"][-1]
+            assert last["result"]["explanation"]["model_version"] == "toy-1"
+    assert len(made) == CROWD
 
 
 def _explained(store: Store, analysis_id: int) -> bool:

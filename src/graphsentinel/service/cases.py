@@ -5,10 +5,13 @@ come from it are not told. Every route that reads takes its answer from here, an
 looked at in `_read` and in `ShownCase.of`. The store leaves those scores out of the risks of others.
 """
 
+import asyncio
 import sqlite3
 from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import Self
+
+from fastapi.concurrency import run_in_threadpool
 
 from graphsentinel.contracts.explanations import ColumnEffect, Explanation, Fidelity
 from graphsentinel.contracts.timing import Strict
@@ -211,18 +214,22 @@ class Page(Strict):
 
 def answered(one: Answer) -> ShownAnalysis:
     """Tell an analysis to whoever sent the operation, always with its score: they do not judge it."""
-    return _analysis(one.operation, one.analysis, _result(one.analysis, None))
+    return _analysis(one.operation, one.analysis, _result(one.analysis))
 
 
-def report(analyst: Analyst, tx_id: str) -> Report:
+async def report(analyst: Analyst, tx_id: str) -> Report:
     """Tell an operation and every analysis of it."""
-    with analyst.store.reading() as connection:
-        operation = existing(connection, tx_id)
-        found, case = analyses(connection, operation.seq), case_of(connection, operation.seq)
-    return Report(
-        operation=ShownOperation.of(operation),
-        analyses=tuple(_read(analyst, operation, one, case, explained=one is found[-1]) for one in found),
-    )
+
+    def look() -> tuple[StoredOperation, list[StoredAnalysis], Case | None]:
+        with analyst.store.reading() as connection:
+            operation = existing(connection, tx_id)
+            return operation, analyses(connection, operation.seq), case_of(connection, operation.seq)
+
+    operation, found, case = await run_in_threadpool(look)
+    shown = [_read(operation, one, case) for one in found]
+    if found:
+        shown[-1] = await _explained(analyst, operation, found[-1], shown[-1])
+    return Report(operation=ShownOperation.of(operation), analyses=tuple(shown))
 
 
 def context(analyst: Analyst, tx_id: str, cut: datetime | None, graph_seq: int | None) -> Seen:
@@ -240,8 +247,15 @@ def context(analyst: Analyst, tx_id: str, cut: datetime | None, graph_seq: int |
         return _seen(minute, until, past(connection, operation, minute, until))
 
 
-def sheet(analyst: Analyst, analysis_id: int) -> Sheet:
+async def sheet(analyst: Analyst, analysis_id: int) -> Sheet:
     """Tell a case, the operation, and what was known of it then and later."""
+    found, operation, scored = await run_in_threadpool(_look, analyst, analysis_id)
+    explained = await _explained(analyst, operation, scored, found.analysis)
+    return found.model_copy(update={"analysis": explained})
+
+
+def _look(analyst: Analyst, analysis_id: int) -> tuple[Sheet, StoredOperation, StoredAnalysis]:
+    """Return everything but the explanation, and what it has to be asked with."""
     with analyst.store.reading() as connection:
         case = find_case(connection, analysis_id)
         if case is None:
@@ -258,19 +272,20 @@ def sheet(analyst: Analyst, analysis_id: int) -> Sheet:
         )
         changed = arrived_late(connection, accounts, **limits)
         taken = decisions(connection, analysis_id)
-    return Sheet(
+    found = Sheet(
         case=ShownCase.of(case),
         operation=ShownOperation.of(operation),
-        analysis=_read(analyst, operation, scored, case, explained=True),
+        analysis=_read(operation, scored, case),
         seen=_seen(scored.cut, scored.graph_seq, seen),
         later=Later(
             payer=_operations(payer),
             payee=_operations(payee),
             past_has_changed=changed,
-            analyses=tuple(_read(analyst, operation, one, case, explained=False) for one in others),
+            analyses=tuple(_read(operation, one, case) for one in others),
         ),
         decisions=tuple(ShownDecision.of(one) for one in taken),
     )
+    return found, operation, scored
 
 
 def page(analyst: Analyst, state: State | None, after: int, limit: int) -> Page:
@@ -301,17 +316,31 @@ def _no_case() -> Problem:
     return Problem(404, "There is no such case.")
 
 
-def _read(
-    analyst: Analyst, operation: StoredOperation, one: StoredAnalysis, case: Case | None, *, explained: bool
-) -> ShownAnalysis:
+def _read(operation: StoredOperation, one: StoredAnalysis, case: Case | None) -> ShownAnalysis:
     """Tell an analysis to whoever reads, without what nobody may see yet."""
-    if case is not None and case.hidden:
-        return _analysis(operation, one, None)
-    found = analyst.explain(operation, one) if explained else None
+    hidden = case is not None and case.hidden
+    return _analysis(operation, one, None if hidden else _result(one))
+
+
+async def _explained(
+    analyst: Analyst, operation: StoredOperation, one: StoredAnalysis, shown: ShownAnalysis
+) -> ShownAnalysis:
+    """Add its explanation to what is shown of an analysis. If its score is hidden, there is none to explain.
+
+    It can take seconds, and many people can be waiting. None of them holds a thread meanwhile.
+    """
+    if shown.result is None:
+        return shown
+    found = await asyncio.wrap_future(await run_in_threadpool(analyst.explain, operation, one))
     if found is None:
-        return _analysis(operation, one, _result(one, None))
-    with analyst.store.reading() as connection:
-        return _analysis(operation, one, _result(one, ShownExplanation.of(connection, found)))
+        return shown
+
+    def name() -> ShownExplanation:
+        with analyst.store.reading() as connection:
+            return ShownExplanation.of(connection, found)
+
+    result = shown.result.model_copy(update={"explanation": await run_in_threadpool(name)})
+    return shown.model_copy(update={"result": result})
 
 
 def _analysis(operation: StoredOperation, one: StoredAnalysis, result: Result | None) -> ShownAnalysis:
@@ -327,7 +356,7 @@ def _analysis(operation: StoredOperation, one: StoredAnalysis, result: Result | 
     )
 
 
-def _result(one: StoredAnalysis, explanation: ShownExplanation | None) -> Result:
+def _result(one: StoredAnalysis) -> Result:
     return Result(
         probability=one.score,
         alert=one.detail.alert,
@@ -336,7 +365,7 @@ def _result(one: StoredAnalysis, explanation: ShownExplanation | None) -> Result
         inputs=one.detail.inputs,
         warnings=one.detail.warnings,
         signals=one.detail.signals,
-        explanation=explanation,
+        explanation=None,
     )
 
 

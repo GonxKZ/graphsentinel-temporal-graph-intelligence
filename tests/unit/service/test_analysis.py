@@ -2,7 +2,7 @@
 
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
@@ -30,6 +30,7 @@ from tests.unit.store.samples import NOW, VOCABULARY, policy
 START = NOW // MINUTE  # the minute from which the operations of these tests are counted
 SETTINGS = RiskSettings(group_threshold=0.3)
 DAY = 1440
+type Start = Callable[..., Analyst]
 
 
 @pytest.fixture
@@ -43,8 +44,22 @@ def model() -> Toy:
 
 
 @pytest.fixture
-def analyst(store: Store, model: Toy, clock: Clock) -> Analyst:
-    return Analyst(store, model, None, KEY, clock)
+def start(store: Store, clock: Clock) -> Iterator[Start]:
+    """Make analysts, and close them before their store: they may still have a case to explain."""
+    started = list[Analyst]()
+
+    def make(arrival: Toy, close: Toy | None = None, store: Store = store) -> Analyst:
+        started.append(Analyst(store, arrival, close, KEY, clock))
+        return started[-1]
+
+    yield make
+    for one in started:
+        one.close()
+
+
+@pytest.fixture
+def analyst(start: Start, model: Toy) -> Analyst:
+    return start(model)
 
 
 def at_close(delay: int = 360, version: str = "toy-close") -> Toy:
@@ -86,8 +101,8 @@ def test_what_happened_in_the_same_minute_or_later_is_not_seen(analyst: Analyst)
     assert analyst.receive(sent(0.1, "t-4", minute=5)).analysis.detail.context.events == 1
 
 
-def test_sending_it_again_returns_the_first_analysis(store: Store, model: Toy, clock: Clock) -> None:
-    analyst = Analyst(store, model, at_close(delay=0), KEY, clock)
+def test_sending_it_again_returns_the_first_analysis(start: Start, model: Toy) -> None:
+    analyst = start(model, at_close(delay=0))
     first = analyst.receive(sent(0.2, minute=5))
     analyst.receive(sent(0.2, "earlier", minute=0))
     assert analyst.again("t-1", Moment.CLOSE).new
@@ -154,7 +169,7 @@ def test_an_operation_waits_for_a_model_that_fails(
     answer = analyst.receive(failing)
     assert (answer.new, answer.opened) == (True, True)
     assert told(answer) == told(expected)
-    healthy.store.close()
+    healthy.close()
 
     lines = [JsonLines().format(record) for record in caplog.records]
     assert len(lines) == 2
@@ -253,9 +268,9 @@ def test_a_case_is_opened_for_an_alert_and_for_an_audit(
     chances: dict[str, float],
     expected: tuple[Source, bool] | None,
     store: Store,
-    clock: Clock,
+    start: Start,
 ) -> None:
-    analyst = Analyst(store, toy(policy=policy(**chances)), None, KEY, clock)
+    analyst = start(toy(policy=policy(**chances)))
     answer = analyst.receive(sent(score))
     assert answer.analysis.detail.alert is (score >= 0.5)
     assert answer.opened is (expected is not None)
@@ -266,8 +281,10 @@ def test_a_case_is_opened_for_an_alert_and_for_an_audit(
         assert (case.analysis_id, case.policy_version) == (answer.analysis.analysis_id, "toy-policy")
 
 
-def test_a_score_that_somebody_has_to_guess_is_left_out_of_the_risks(store: Store, clock: Clock) -> None:
-    analyst = Analyst(store, toy(policy=policy(blind=1)), None, KEY, clock)
+def test_a_score_that_somebody_has_to_guess_is_left_out_of_the_risks(
+    store: Store, start: Start, clock: Clock
+) -> None:
+    analyst = start(toy(policy=policy(blind=1)))
     hidden = analyst.receive(sent(0.9)).analysis.analysis_id
     before = analyst.receive(sent(0.2, "t-2", minute=2)).analysis.detail.signals.payer
     with store.writing() as connection:
@@ -294,8 +311,8 @@ def test_what_arrived_later_can_change_an_analysis(analyst: Analyst, clock: Cloc
     assert not analyst.again("t-1", Moment.ARRIVAL).new
 
 
-def test_at_close_it_sees_what_happened_next_and_never_itself(store: Store, model: Toy, clock: Clock) -> None:
-    analyst = Analyst(store, model, at_close(delay=360), KEY, clock)
+def test_at_close_it_sees_what_happened_next_and_never_itself(start: Start, model: Toy, clock: Clock) -> None:
+    analyst = start(model, at_close(delay=360))
     analyst.receive(sent(0.3))
     for number, minute in enumerate((359, 360), start=2):
         clock.now = NOW + minute * MINUTE
@@ -318,9 +335,9 @@ def test_without_the_operation_or_the_model_there_is_nothing_to_analyse(analyst:
 
 
 def test_a_later_analysis_opens_a_case_that_is_not_blind_and_never_a_second_one(
-    store: Store, clock: Clock
+    store: Store, start: Start
 ) -> None:
-    analyst = Analyst(store, toy(policy=policy(threshold=0.31, audit=0, blind=1)), None, KEY, clock)
+    analyst = start(toy(policy=policy(threshold=0.31, audit=0, blind=1)))
     assert not analyst.receive(sent(0.3, minute=9)).opened
     openings = list[bool]()
     for number in range(2):
@@ -340,13 +357,13 @@ def test_an_explanation_is_worked_out_once_and_looks_at_what_was_seen(
     analyst.receive(sent(0.3))
     answer = analyst.receive(sent(0.49, "t-2", minute=5))
     analyst.receive(sent(0.3, "late", minute=2))
-    found = analyst.explain(answer.operation, answer.analysis)
+    found = analyst.explain(answer.operation, answer.analysis).result()
     assert found is not None
     assert (found.probability, found.candidates) == (answer.analysis.score, 1)
     assert [(one.event, round(one.delta, 6)) for one in found.events] == [(1, 0.01)]
     assert found.counterfactual == (1,)  # without t-1 it would not reach 0.5
     asked = model.asked
-    assert analyst.explain(answer.operation, answer.analysis) == found
+    assert analyst.explain(answer.operation, answer.analysis).result(0) == found  # it waits for nobody
     assert model.asked == asked
     with store.reading() as connection:
         assert explanation(connection, answer.analysis.analysis_id) == found
@@ -368,7 +385,7 @@ def test_explanations_are_worked_out_one_at_a_time_and_once(
         return right(*asked)
 
     def ask(one: Answer) -> Explanation | None:
-        return analyst.explain(one.operation, one.analysis)
+        return analyst.explain(one.operation, one.analysis).result()
 
     monkeypatch.setattr(analysis, "explain", slow)
     with ThreadPoolExecutor(2 * READERS) as pool:
@@ -379,17 +396,17 @@ def test_explanations_are_worked_out_one_at_a_time_and_once(
 
 
 def test_there_is_no_explanation_without_its_model(
-    analyst: Analyst, model: Toy, store: Store, clock: Clock, caplog: pytest.LogCaptureFixture
+    analyst: Analyst, start: Start, model: Toy, caplog: pytest.LogCaptureFixture
 ) -> None:
     answer = analyst.receive(sent(0.3))
-    newer = Analyst(store, toy(model_version="toy-2"), None, KEY, clock)
-    assert newer.explain(answer.operation, answer.analysis) is None
+    newer = start(toy(model_version="toy-2"))
+    assert newer.explain(answer.operation, answer.analysis).result() is None
     model.fails = True
-    assert analyst.explain(answer.operation, answer.analysis) is None
+    assert analyst.explain(answer.operation, answer.analysis).result() is None
     (record,) = caplog.records
     assert record.levelno == logging.ERROR
     model.fails = False
-    assert analyst.explain(answer.operation, answer.analysis) is not None
+    assert analyst.explain(answer.operation, answer.analysis).result() is not None
 
 
 def test_an_account_tells_its_activity_its_risk_and_its_partners(analyst: Analyst, clock: Clock) -> None:
