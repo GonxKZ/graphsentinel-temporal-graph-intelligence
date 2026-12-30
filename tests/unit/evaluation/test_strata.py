@@ -12,7 +12,7 @@ from graphsentinel.contracts.events import Attempts, Currency, EventLog, Truth, 
 from graphsentinel.contracts.labels import Labels
 from graphsentinel.contracts.timing import Period
 from graphsentinel.contracts.transactions import TransactionGraph
-from graphsentinel.evaluation.blocks import blocks, stretches
+from graphsentinel.evaluation.blocks import blocks, span, stretches
 from graphsentinel.evaluation.controls.held_out_accounts import held_out
 from graphsentinel.evaluation.strata import STRATA, Scene
 
@@ -111,6 +111,19 @@ def test_each_step_and_each_day_is_a_stretch() -> None:
     log = log_of((0, 1, 2, 1), (DAY - 1, 1, 2, 1), (DAY, 1, 2, 1), (3 * DAY, 1, 2, 1))
     assert split("stretch", log, 0) == ["1", "1", "2", "4"]
     assert stretches(log, np.arange(4)).tolist() == [0, 0, 1, 3]
+    assert split("stretch", log_of((0, 1, 2, 1), (30 * DAY, 1, 2, 1)), 0) == ["1", "31"]
+    with pytest.raises(ValueError, match="more than 31"):
+        split("stretch", log_of((0, 1, 2, 1), (31 * DAY, 1, 2, 1)), 0)
+
+
+def test_a_window_is_told_by_its_steps_or_by_its_dates() -> None:
+    def told(world: type[World], start: int, end: int) -> str:
+        return span(world, Period(train_start=0, train_end=start, score_start=start, score_end=end))
+
+    assert told(TransactionGraph, 5, 6) == "step 5"
+    assert told(TransactionGraph, 5, 7) == "steps 5 to 6"
+    assert told(EventLog, 19_680 * DAY, 19_681 * DAY) == "2023-11-19"
+    assert told(EventLog, 19_680 * DAY, 19_682 * DAY) == "2023-11-19 to 2023-11-20"
 
 
 def test_a_block_is_a_step_or_else_a_scheme_or_the_account_that_pays() -> None:

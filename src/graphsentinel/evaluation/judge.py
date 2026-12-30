@@ -8,11 +8,12 @@ from typing import Final
 
 import numpy as np
 
+from graphsentinel.components import DATASETS
 from graphsentinel.contracts.arrays import Floats, Ints, Mask
 from graphsentinel.contracts.events import Truth
 from graphsentinel.contracts.releases import Calibration
 from graphsentinel.evaluation import ExperimentError
-from graphsentinel.evaluation.blocks import blocks, stretches
+from graphsentinel.evaluation.blocks import blocks, span, stretches
 from graphsentinel.evaluation.calibration import CALIBRATORS, Calibrator
 from graphsentinel.evaluation.comparison import answers, face
 from graphsentinel.evaluation.costs import f1_threshold
@@ -65,8 +66,6 @@ class _Facts:
         self.world = data.world
         self.truth: Truth | None = data.source.truth(library.root) if data.source.truth else None
         targets = self.world.between(*span)
-        if not len(targets):
-            raise ExperimentError(f"{dataset} has no targets from {span[0]} to {span[1]}")
         self._first = int(targets[0])
         self._known = self.world.labels.known()[targets]
         self._illicit: Mask = np.zeros(len(targets), dtype=np.bool_)
@@ -251,8 +250,8 @@ class Judge:
 
     def _notes(self, planned: Planned) -> Iterator[str]:
         """Tell what a person should know before believing the numbers of a window."""
-        found, period = self._judged(planned), planned.period
-        where = f"{planned.variant.name}, from {period.score_start} to {period.score_end}"
+        found = self._judged(planned)
+        where = f"{planned.variant.name}, {span(DATASETS.load(planned.dataset).world, planned.period)}"
         if planned.earlier and not found.lesson:
             yield f"{where}: the window before had no known classes of both kinds to calibrate with"
         learnt, seems = found.lesson.share if found.lesson else None, _expected(found)
@@ -275,7 +274,7 @@ def _read(planned: Planned) -> _Scores:
     runs = {seed: [_done(request) for request in turns] for seed, turns in planned.requests.items()}
     scores = {seed: [run.scores() for run in turns] for seed, turns in runs.items()}
     targets, *others = [np.concatenate([one for one, _ in turns]) for turns in scores.values()]
-    if not len(targets) or any(not np.array_equal(targets, one) for one in others):
+    if any(not np.array_equal(targets, one) for one in others):
         raise ExperimentError(f"the seeds of {planned.variant.name} did not score the same targets")
     logits = {seed: np.concatenate([said for _, said in turns]) for seed, turns in scores.items()}
     every = tuple(run for turns in runs.values() for run in turns)

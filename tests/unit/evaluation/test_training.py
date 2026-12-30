@@ -11,6 +11,7 @@ from graphsentinel.contracts.arrays import Floats, Ints
 from graphsentinel.contracts.datasets import World
 from graphsentinel.contracts.detectors import TrainingWindow
 from graphsentinel.contracts.timing import Moment, Timing
+from graphsentinel.evaluation import ExperimentError
 from graphsentinel.evaluation.controls import CONTROLS
 from graphsentinel.evaluation.plan import Planner
 from graphsentinel.evaluation.training import Library, obtain
@@ -85,6 +86,12 @@ def test_it_can_learn_only_from_the_last_days(asked: Request) -> None:
         return world.with_labels(world.labels.hide(world.time < start))
 
     np.testing.assert_array_equal(scores(without_the_first, asked)[1], scores(lambda world: world, last)[1])
+
+
+def test_a_window_where_nothing_happened_is_told(asked: Request) -> None:
+    with pytest.raises(ExperimentError, match="synthetic_events has nothing to score in 2023-11-19"):
+        scores(lambda world: world.before(asked.period.score_start), asked)
+    assert trainings() == set()
 
 
 def test_what_is_done_is_not_done_again(asked: Request) -> None:

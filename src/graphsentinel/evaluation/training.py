@@ -12,6 +12,8 @@ from graphsentinel.components import DATASETS, DETECTORS
 from graphsentinel.contracts.arrays import Floats, Ints
 from graphsentinel.contracts.datasets import AnyDatasetSpec, LoadOptions, World
 from graphsentinel.contracts.detectors import Detector, FitReport, TrainingWindow
+from graphsentinel.evaluation import ExperimentError
+from graphsentinel.evaluation.blocks import span
 from graphsentinel.evaluation.controls import CONTROLS
 from graphsentinel.provenance import Clock
 from graphsentinel.runs import Request, Run, code, fingerprint
@@ -91,6 +93,8 @@ def _score(request: Request, library: Library, detector: Detector[Any]) -> tuple
     present = CONTROLS.load(request.control).present if request.control else None
     if present is not None:
         targets = present(seen, targets)
+    if not len(targets):
+        raise ExperimentError(f"{request.scored_on} has nothing to score in {span(type(world), period)}")
     return targets, detector.logits(seen, targets)
 
 

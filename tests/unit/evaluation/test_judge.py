@@ -6,14 +6,16 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from graphsentinel.contracts.detectors import FitReport
 from graphsentinel.contracts.labels import NEVER, Labels
+from graphsentinel.evaluation import ExperimentError
 from graphsentinel.evaluation.calibration import CALIBRATORS
 from graphsentinel.evaluation.judge import Judge
 from graphsentinel.evaluation.metrics import ranking
 from graphsentinel.evaluation.plan import Plan, Planner
 from graphsentinel.evaluation.results import ExperimentResult, VariantResult, write
 from graphsentinel.evaluation.training import Library, obtain
-from graphsentinel.runs import Run
+from graphsentinel.runs import Run, RunError
 from graphsentinel.settings import data_root
 from tests.unit.evaluation import reference
 from tests.unit.evaluation.folders import SMALL, experiment
@@ -115,6 +117,37 @@ def test_a_comparison_repeats_what_the_windows_say(root: Path, library: Library)
     assert ours.interval[0] < ours.value < ours.interval[1]
 
 
+def test_a_number_may_be_the_other_side_of_a_question(root: Path, library: Library) -> None:
+    text = SMALL.replace('against = "alone"', "against = 0.5")
+    _, result = judged(experiment(root, text=text), library)
+    (found,), ours = result.comparisons, result.estimates[0]
+    assert found.difference == pytest.approx(ours.value - 0.5)
+    assert found.interval == pytest.approx([end - 0.5 for end in ours.interval])
+
+
+def test_a_single_seed_has_no_interval(root: Path, library: Library) -> None:
+    text = SMALL.split("[[comparison]]")[0].replace("seeds = [0, 1]", "seeds = [0]")
+    _, result = judged(experiment(root, text=text), library)
+    assert len(result.variants) == 4
+    assert result.estimates == ()
+
+
+def test_what_nobody_has_done_is_not_judged(root: Path, library: Library) -> None:
+    with pytest.raises(RunError, match="nobody has done the run"):
+        Judge(library).judge(Planner(library).plan(experiment(root)))
+
+
+def test_the_seeds_of_a_variant_have_to_score_the_same_targets(root: Path, library: Library) -> None:
+    plan = Planner(library).plan(experiment(root))
+    done, other = (turns[0] for turns in plan.windows[0].requests.values())
+    run = obtain(done, library)
+    targets, logits = run.scores()
+    report = FitReport(epochs=1, losses=(), parameters=1, seconds=0)
+    Run.save(other, run.record.provenance, report, run.detector(), (targets[1:], logits[1:]))
+    with pytest.raises(ExperimentError, match="seeds of neighbours did not score the same targets"):
+        judged(plan.place.path, library)
+
+
 EVENTS = """
 dataset = "synthetic_events"
 seeds = [0, 1]
@@ -188,7 +221,7 @@ def test_a_share_that_no_longer_seems_the_one_that_was_learnt_is_told(root: Path
         assert "expected_share_illicit" not in before.metrics
         # The calibrator learnt from step 5: the classes of step 6 were not known in time.
         learnt, seems = before.strata["stretch"]["1"]["share_illicit"], now.metrics["expected_share_illicit"]
-        told = [note for note in result.notes if note.startswith(f"{name}, from 7 to 9")]
+        told = [note for note in result.notes if note.startswith(f"{name}, steps 7 to 8:")]
         assert len(told) == (not learnt / 2 <= seems <= learnt * 2)
         assert all(f"{seems:.1%}" in note and f"{learnt:.1%}" in note for note in told)
 

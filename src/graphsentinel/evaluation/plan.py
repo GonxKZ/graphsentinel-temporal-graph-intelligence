@@ -9,11 +9,10 @@ from typing import Final, Self
 from pydantic import ValidationError
 
 from graphsentinel.components import DATASETS, DETECTORS
-from graphsentinel.contracts.datasets import AnyDatasetSpec, World
-from graphsentinel.contracts.events import EventLog
+from graphsentinel.contracts.datasets import AnyDatasetSpec
 from graphsentinel.contracts.timing import Period
 from graphsentinel.evaluation import ExperimentError
-from graphsentinel.evaluation.blocks import DAY
+from graphsentinel.evaluation.blocks import length
 from graphsentinel.evaluation.calibration import CALIBRATORS
 from graphsentinel.evaluation.controls import CONTROLS
 from graphsentinel.evaluation.experiment import Comparison, ExperimentFile, Variant
@@ -86,15 +85,22 @@ class Plan:
     questions: tuple[Question, ...]
     others: tuple[Place, ...]  # experiments that it compares itself with
 
-    def requests(self) -> tuple[Request, ...]:
-        """List every training once, also those of the windows that only calibrate or compare."""
+    def trainings(self) -> tuple[tuple[str, Request], ...]:
+        """List every training once, also those of the windows that only calibrate or compare.
+
+        Each one goes with the first variant that needs it.
+        """
         pending = [*self.windows, *(one for question in self.questions for one in question.theirs)]
-        found: dict[str, Request] = {}
+        found: dict[str, tuple[str, Request]] = {}
         for planned in pending:
             if planned.earlier is not None:
                 pending.append(planned.earlier)
-            found |= {one.sha256: one for turns in planned.requests.values() for one in turns}
+            for one in (one for turns in planned.requests.values() for one in turns):
+                found.setdefault(one.sha256, (planned.variant.name, one))
         return tuple(found.values())
+
+    def requests(self) -> tuple[Request, ...]:
+        return tuple(request for _, request in self.trainings())
 
 
 class Planner:
@@ -180,7 +186,9 @@ class Planner:
             seed=0,
             code=code_of(variant.detector, variant.control),
         )
-        turns = [period] if variant.refit == "once" else _steps(own.world, period)
+        turns = _turns(variant, own.source, period)
+        if any(turn.score_end - turn.score_start <= variant.timing.delay for turn in turns):
+            raise ExperimentError(f"{variant.name}: with that wait nothing is left to score")
         return {
             seed: tuple(request.model_copy(update={"seed": seed, "period": turn}) for turn in turns)
             for seed in variant.seeds or file.seeds
@@ -231,16 +239,18 @@ def _has_probabilities(planned: Planned) -> bool:
     return planned.earlier is not None or planned.calibration == "none"
 
 
-def _steps(world: World, period: Period) -> list[Period]:
-    """Split a window into its steps or its days. Each one learns from all that came before it."""
-    length = DAY if isinstance(world, EventLog) else 1
-    starts = range(period.score_start, period.score_end, length)
+def _turns(variant: Variant, source: AnyDatasetSpec, period: Period) -> list[Period]:
+    """Return the window, or its steps or days if the variant learns again before each one."""
+    if variant.refit == "once":
+        return [period]
+    step = length(source.world)
+    starts = range(period.score_start, period.score_end, step)
     return [
         Period(
             train_start=period.train_start,
             train_end=start,
             score_start=start,
-            score_end=min(start + length, period.score_end),
+            score_end=min(start + step, period.score_end),
         )
         for start in starts
     ]

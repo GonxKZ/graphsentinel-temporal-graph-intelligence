@@ -29,6 +29,16 @@ variant = "late"
 against = "early"
 """
 
+AGAIN = """
+[[comparison]]
+name = "waiting"
+question = "and not waiting?"
+variant = "early"
+against = "late"
+
+[[comparison]]
+"""
+
 
 def written(folder: Path, text: str) -> Path:
     path = folder / "experiment.toml"
@@ -62,6 +72,7 @@ def test_a_file_is_read_with_its_defaults(tmp_path: Path) -> None:
         ({'name = "early"': 'name = "early"\nlabel_delay = 0'}, None),
         ({"delay = 720 }": "delay = 720 }\nlabel_delay = 300"}, "late waits until its class is known"),
         ({'name = "early"': 'name = "late"'}, "two variants are called late"),
+        ({"[[comparison]]": AGAIN}, "two comparisons are called waiting"),
         ({'against = "early"': 'against = "nobody"'}, "waiting compares nobody, which is not a variant"),
         ({'against = "early"': 'against = "late"'}, "waiting compares late with itself"),
         ({'against = "early"': 'against = "other/early"'}, None),

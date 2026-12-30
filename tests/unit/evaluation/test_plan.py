@@ -1,9 +1,14 @@
 """What an experiment file asks for, and what is refused before anything is trained."""
 
+from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
+from graphsentinel.components import DATASETS, DETECTORS
+from graphsentinel.contracts.datasets import AnyDatasetSpec
+from graphsentinel.contracts.timing import Moment, Period
 from graphsentinel.errors import UserError
 from graphsentinel.evaluation.plan import Plan, Planned, Planner
 from graphsentinel.evaluation.training import Library
@@ -148,12 +153,41 @@ def test_what_cannot_be_done_is_refused_before_training(
         planned(experiment(root, text=SMALL.replace(there, instead)))
 
 
+def test_a_wait_has_to_leave_something_to_score(root: Path) -> None:
+    waits = SMALL.replace("label_delay = 1", "label_delay = 4").replace('"close" }', '"close", delay = 1 }')
+    assert len(planned(experiment(root, text=waits)).windows) == 4
+    again = waits.replace('name = "neighbours"', 'name = "neighbours"\nrefit = "every_step"')
+    for text in (waits.replace("delay = 1 }", "delay = 2 }"), again):  # it lasts like the window, or the step
+        with pytest.raises(UserError, match="neighbours: with that wait nothing is left to score"):
+            planned(experiment(root, text=text))
+
+
+def test_a_detector_may_not_know_how_to_wait(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    spec = DETECTORS.load("transaction_boosting")
+    hasty = replace(spec, moments=frozenset({Moment.ARRIVAL}))
+    monkeypatch.setattr("graphsentinel.detectors.transaction_boosting.SPEC", hasty)
+    with pytest.raises(UserError, match="neighbours: transaction_boosting does not decide at that moment"):
+        planned(experiment(root))
+
+
+def test_both_sides_of_a_question_are_about_the_same_data(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    experiment(root, "area/last", SMALL.replace("seeds", 'partition = "test"\nseeds', 1))
+    with pytest.raises(UserError, match="area/last is about other data"):
+        planned(experiment(root, text=SMALL.replace('against = "alone"', 'against = "last/alone"')))
+
+    def load(_: str) -> AnyDatasetSpec:
+        return DATASETS.load("synthetic_transactions")
+
+    for module in ("plan", "training"):
+        monkeypatch.setattr(f"graphsentinel.evaluation.{module}.DATASETS", SimpleNamespace(load=load))
+    text = SMALL.replace('name = "alone"', 'name = "alone"\nscore_on = "twin"')
+    with pytest.raises(UserError, match="each side scored a different data set"):
+        planned(experiment(root, text=text))
+
+
 def test_two_windows_of_the_test_are_never_averaged(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from dataclasses import replace
-
-    from graphsentinel.components import DATASETS
-    from graphsentinel.contracts.timing import Period
-
     source = DATASETS.load("synthetic_transactions")
     halves = tuple(Period(train_start=1, train_end=9, score_start=t, score_end=t + 2) for t in (9, 11))
     twice = replace(source, test=halves)
