@@ -14,7 +14,7 @@ El proyecto está empezando. Funciona el recorrido completo con datos sintético
 |---|---|---|
 | Datos | Operaciones y transacciones sintéticas | [Elliptic](https://arxiv.org/abs/1908.02591) e [IBM AMLworld](https://arxiv.org/abs/2306.16424) |
 | Modelos | Árboles de decisión con XGBoost, para los dos tipos de datos | Otros modelos sencillos, redes de grafos y redes con memoria |
-| Evaluación | La precisión del recorrido sintético, dentro de las pruebas | Métricas, coste, intervalos de confianza y comparación entre modelos |
+| Evaluación | Experimentos escritos en archivos, con sus métricas, costes, intervalos y comparaciones entre modelos | Hacerlos con datos públicos |
 | Explicaciones | Quitar cada operación anterior y volver a puntuar | Comprobar cuánto se puede fiar uno de ellas |
 | Riesgo | De una cuenta, de una pareja y de un grupo | Ajustarlo con datos públicos |
 | Uso | Órdenes de terminal | Servicio HTTP que guarda el historial, páginas de revisión y vigilancia de los cambios |
@@ -81,30 +81,43 @@ De arriba abajo:
 
 La operación que más pesa es un pago de 0,02 dólares. Lo pusimos ahí a propósito: es una [trampa](docs/datos/sinteticos.md#la-trampa) para descubrir a los modelos que miran al futuro. Esta ya había ocurrido, y por eso se puede usar.
 
+## Comparar modelos
+
+Un experimento es un archivo TOML que dice qué modelos se entrenan y qué se pregunta de ellos. En el repositorio hay dos pequeños, en [`experiments/smoke/`](experiments/smoke), que usan datos sintéticos y tardan menos de un minuto:
+
+```bash
+make experiments
+```
+
+El programa entrena cada modelo varias veces con distinto azar, lo prueba en una época posterior a la de su entrenamiento y responde a cada pregunta con sí, no o «no se distinguen», según una regla que está escrita [antes de mirar](docs/matematicas/evaluacion.md#cuándo-se-dice-que-uno-gana). Cada entrenamiento se guarda: si algo se corta, al repetir la orden sigue donde estaba.
+
+Para hacer otro, copia uno de esos archivos en `experiments/<tema>/<nombre>.toml`, cámbialo y ejecuta `uv run --no-sync graphsentinel experiments run` con su ruta. La respuesta queda en `results/<tema>/<nombre>.json`, y `graphsentinel report` la lleva a los documentos.
+
 ## Otras órdenes
 
 ```bash
 uv run --no-sync graphsentinel doctor  # qué hay instalado, qué equipo es este y qué falta
-make check                             # formato, tipos y pruebas
+make check                             # formato, tipos, pruebas y tablas de los documentos
 make security                          # secretos, código peligroso, avisos y licencias; necesita Docker
 make integration                       # las pruebas de la imagen; necesita Docker
 ```
 
 `uv run --no-sync graphsentinel demo --release CARPETA` guarda además el modelo publicado, y `make help` enumera el resto.
 
-Los datos irán en la carpeta `data/`, o en la que diga la variable `GRAPHSENTINEL_DATA`. Git ignora la primera.
+Los entrenamientos de los experimentos se guardan en la carpeta `data/`, donde irán también los datos, o en la que diga la variable `GRAPHSENTINEL_DATA`. Git ignora la primera.
 
 ## Cómo está hecho
 
 ![Módulos de GraphSentinel y qué módulo usa a cuál](docs/diagramas/modulos.svg)
 
-Las flechas van del que usa al usado. Las discontinuas son módulos que se buscan por su nombre cuando alguien los pide: por eso servir un modelo de árboles no carga PyTorch, y añadir un modelo es añadir un archivo.
+El dibujo enseña el camino que recorre la demostración. Las flechas van del que usa al usado, y las discontinuas son módulos que se buscan por su nombre cuando alguien los pide: por eso servir un modelo de árboles no carga PyTorch, y añadir un modelo es añadir un archivo.
 
 - `contracts/` tiene los tipos y los protocolos que comparten todos.
 - `graph/` decide qué pasado ve cada operación. Tiene una versión corta que sirve de referencia y otra rápida, y las pruebas exigen que den lo mismo.
 - `detectors/` aprende y puntúa. Todos los modelos pasan las mismas pruebas, también los que se añadan.
 - `releases.py` publica un modelo con la huella de cada archivo, un número que cambia si cambia un solo byte, y se niega a abrirlo si alguna no coincide.
 - `explain/` y `signals/` explican una puntuación y calculan los riesgos.
+- `evaluation/` ejecuta los experimentos: entrena lo que falta, mide lo que ya está guardado y contesta.
 
 Las decisiones están contadas en [docs/](docs/README.md).
 
