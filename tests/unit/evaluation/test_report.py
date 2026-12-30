@@ -200,6 +200,11 @@ def test_a_document_that_is_not_there_is_named(repository: Path) -> None:
         Report(repository).write([repository / "nothing.md"])
 
 
+def test_a_folder_without_documents_is_not_a_repository_where_all_is_right(tmp_path: Path) -> None:
+    with pytest.raises(ExperimentError, match="no documents here"):
+        Report(tmp_path).wrong()
+
+
 def test_a_mark_that_nobody_closes_is_refused(repository: Path) -> None:
     path = document(repository, "windows area/small", "comparisons area/small")
     text = path.read_text(encoding="utf-8")

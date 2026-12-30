@@ -85,7 +85,10 @@ class Report:
         return list(dict.fromkeys(changed))
 
     def _documents(self, chosen: Iterable[Path]) -> list[Path]:
-        return list(chosen) or sorted([*self._root.glob("*.md"), *(self._root / "docs").rglob("*.md")])
+        found = list(chosen) or sorted([*self._root.glob("*.md"), *(self._root / "docs").rglob("*.md")])
+        if not found:
+            raise ExperimentError("there are no documents here: go to the root of the repository")
+        return found
 
     def _read(self, path: Path) -> ExperimentResult | Table:
         """Read a result that still answers its experiment, or a table that may leave this machine."""
