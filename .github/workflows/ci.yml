@@ -29,6 +29,8 @@ jobs:
       - run: make setup
       - run: uv run --no-sync graphsentinel doctor
       - run: make demo
+      - run: make experiments
+        timeout-minutes: 1 # if they need more, they are not small
       - run: make check
       - name: Nothing of this changes what Git holds
         run: test -z "$(git status --porcelain)"

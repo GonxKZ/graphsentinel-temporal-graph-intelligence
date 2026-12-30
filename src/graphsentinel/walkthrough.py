@@ -7,16 +7,16 @@ from pathlib import Path
 from typing import Any, Final
 
 import numpy as np
-from scipy.optimize import minimize
 
 from graphsentinel.components import DETECTORS
-from graphsentinel.contracts.arrays import Floats, Ints, Mask
+from graphsentinel.contracts.arrays import Floats, Ints
 from graphsentinel.contracts.detectors import Detector, TrainingWindow
 from graphsentinel.contracts.events import EventLog
 from graphsentinel.contracts.releases import Calibration, ReleaseManifest, ReviewPolicy, TrainedOn
 from graphsentinel.contracts.signals import RiskSettings, ScoredEvents
 from graphsentinel.contracts.timing import Period, Timing
 from graphsentinel.data.sources.synthetic_events import SOURCE
+from graphsentinel.evaluation.calibration import platt
 from graphsentinel.provenance import code_version
 from graphsentinel.releases import write_release
 
@@ -43,7 +43,7 @@ def learn(log: EventLog) -> Lesson:
     known = log.before(PERIOD.train_end)
     earlier, _ = _train(known, EARLIER)
     targets, illicit = known.labels.select(known.between(EARLIER.score_start, EARLIER.score_end))
-    slope, intercept = fit_platt(_mean_logits(earlier, known, targets), illicit)
+    slope, intercept = platt(_mean_logits(earlier, known, targets), illicit)
     members, prior_risk = _train(known, PERIOD)
     calibration = Calibration(
         slope=slope, intercept=intercept, start=EARLIER.score_start, end=EARLIER.score_end
@@ -63,24 +63,6 @@ def _train(log: EventLog, period: Period) -> tuple[tuple[Detector[Any], ...], fl
 
 def _mean_logits(members: Sequence[Detector[Any]], log: EventLog, targets: Ints) -> Floats:
     return np.mean([member.logits(log, targets) for member in members], axis=0)
-
-
-def fit_platt(logits: Floats, illicit: Mask) -> tuple[float, float]:
-    """Return the slope and the intercept of the sigmoid that turns logits into probabilities.
-
-    The classes are smoothed as Platt proposed. Without that, a few well separated cases would ask
-    for an infinite slope.
-    """
-    positive = int(illicit.sum())
-    wanted = np.where(illicit, (positive + 1) / (positive + 2), 1 / (len(illicit) - positive + 2))
-
-    def loss(line: Floats) -> tuple[float, Floats]:
-        z = line[0] * logits + line[1]
-        error = np.exp(-np.logaddexp(0, -z)) - wanted
-        return float(np.logaddexp(0, z).sum() - wanted @ z), np.array([error @ logits, error.sum()])
-
-    slope, intercept = minimize(loss, np.array([1.0, 0.0]), jac=True).x.tolist()
-    return slope, intercept
 
 
 def score(lesson: Lesson, log: EventLog) -> ScoredEvents:

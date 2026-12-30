@@ -24,7 +24,7 @@ demo: ## Learn from synthetic operations, score new ones and explain an alert
 	$(RUN) graphsentinel demo
 
 .PHONY: check
-check: lint types test ## What has to pass before a push
+check: lint types test tables ## What has to pass before a push
 
 .PHONY: format
 format: ## Write the code as Ruff wants it
@@ -44,6 +44,14 @@ types: ## Check the types with Pyright in its strict mode
 .PHONY: test
 test: ## Run the tests that need neither Docker nor a GPU, and tell which lines they do not reach
 	$(RUN) pytest --cov --cov-report=term-missing:skip-covered
+
+.PHONY: tables
+tables: ## Look for tables and figures of the documents that do not say what results/ says
+	$(RUN) graphsentinel report --check
+
+.PHONY: experiments
+experiments: ## Run the small experiments, or go on with them, and leave their results in build/
+	$(RUN) graphsentinel experiments run experiments/smoke/*.toml --results build/results
 
 .PHONY: package
 package: ## Build the package and run its demonstration in an empty environment

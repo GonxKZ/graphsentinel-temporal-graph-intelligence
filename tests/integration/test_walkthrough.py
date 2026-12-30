@@ -12,12 +12,13 @@ from graphsentinel.contracts.detectors import TrainingWindow
 from graphsentinel.contracts.timing import Moment, Timing
 from graphsentinel.data.sources.synthetic_events import SEED
 from graphsentinel.data.synthetic import DAY, synthetic_events
+from graphsentinel.evaluation.calibration import platt
 from graphsentinel.explain.occlusion import explain
 from graphsentinel.graph.memory import AccountIndex
 from graphsentinel.provenance import CodeVersion
 from graphsentinel.releases import ReleasedModel
 from graphsentinel.signals.risk import account_risk, risky_groups
-from graphsentinel.walkthrough import PERIOD, Lesson, fit_platt, learn, release, score
+from graphsentinel.walkthrough import PERIOD, Lesson, learn, release, score
 from tests.support.ranking import average_precision
 from tests.support.releases import trained_members
 
@@ -69,7 +70,7 @@ def test_it_is_calibrated_with_a_day_that_its_model_had_not_seen(lesson: Lesson)
     day, end = PERIOD.train_end - DAY, PERIOD.train_end
     targets, illicit = LOG.labels.select(LOG.between(day, end))
     logits = [member.logits(LOG, targets) for member in trained_members(LOG, 3, end=day)]
-    slope, intercept = fit_platt(np.mean(logits, axis=0), illicit)
+    slope, intercept = platt(np.mean(logits, axis=0), illicit)
     found = lesson.calibration
     assert (found.slope, found.intercept) == pytest.approx((slope, intercept))
     assert (found.start, found.end) == (day, end)
@@ -114,17 +115,3 @@ def test_the_release_names_its_commit_only_if_it_holds_the_code(
     manifest = release(tmp_path / "synthetic", lesson, LOG)
     assert manifest.commit == (None if dirty else "a" * 40)
     assert manifest.trained_on.until.isoformat() == "2023-11-20"  # the last day that it learnt from
-
-
-def test_the_calibrator_undoes_a_known_distortion() -> None:
-    rng = np.random.default_rng(0)
-    logits = rng.normal(-2, 2, 200_000)
-    illicit = rng.random(len(logits)) < 1 / (1 + np.exp(-(0.5 * logits - 1)))
-    assert fit_platt(logits, illicit) == pytest.approx((0.5, -1), abs=0.03)
-
-
-def test_a_few_well_separated_cases_never_promise_a_certainty() -> None:
-    slope, intercept = fit_platt(np.array([-1.0, -1.0, -1.0, 1.0]), np.array([False, False, False, True]))
-    found = 1 / (1 + np.exp(-(slope * np.array([-1, 1]) + intercept)))
-    # Platt's smoothing: as if each group had one more case of each class.
-    np.testing.assert_allclose(found, [1 / 5, 2 / 3], rtol=1e-4)

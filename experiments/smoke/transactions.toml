@@ -1,0 +1,74 @@
+# Walks through the whole evaluation with synthetic transactions. It says nothing about real ones.
+
+dataset = "synthetic_transactions"
+seeds = [0, 1, 2]
+label_delay = 1
+strata = ["neighbours", "spent_illicit", "stretch"]
+
+[[variant]]
+name = "neighbours"
+detector = "transaction_boosting"
+timing = { moment = "close" }
+params = { hops = 1, trees = { trees = 40, depth = 3, threads = 1 } }
+
+[[variant]]
+name = "neighbours-on-arrival"
+detector = "transaction_boosting"
+params = { hops = 1, trees = { trees = 40, depth = 3, threads = 1 } }
+
+[[variant]]
+name = "alone"
+detector = "transaction_boosting"
+params = { hops = 0, trees = { trees = 40, depth = 3, threads = 1 } }
+
+[[variant]]
+name = "shuffled-edges"
+detector = "transaction_boosting"
+timing = { moment = "close" }
+params = { hops = 1, trees = { trees = 40, depth = 3, threads = 1 } }
+control = "shuffled_edges"
+
+[[variant]]
+name = "shuffled-labels"
+detector = "transaction_boosting"
+timing = { moment = "close" }
+params = { hops = 1, trees = { trees = 40, depth = 3, threads = 1 } }
+control = "shuffled_labels"
+
+[[variant]]
+name = "unknown-as-licit"
+detector = "transaction_boosting"
+timing = { moment = "close" }
+params = { hops = 1, trees = { trees = 40, depth = 3, threads = 1 } }
+control = "unknown_as_licit"
+
+[[comparison]]
+name = "neighbours"
+question = "¿Ayuda mirar a las vecinas?"
+variant = "neighbours"
+against = "alone"
+family = "graph"
+
+[[comparison]]
+name = "which-neighbours"
+question = "¿Importa cuáles son, y no solo cuántas?"
+variant = "neighbours"
+against = "shuffled-edges"
+family = "graph"
+
+[[comparison]]
+name = "leak"
+question = "Con las clases barajadas, ¿se queda en lo que saca el azar?"
+variant = "shuffled-labels"
+against = 0.1
+metric = "normalized_average_precision"
+expects = "worse"
+family = "alarms"
+
+[[comparison]]
+name = "unknown"
+question = "¿Hace daño contar las desconocidas como lícitas?"
+variant = "unknown-as-licit"
+against = "neighbours"
+expects = "worse"
+family = "alarms"

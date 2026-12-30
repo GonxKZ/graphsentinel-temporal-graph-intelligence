@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "diagram_type": "dataflow",
+  "meta": {
+    "title": "GraphSentinel: de una pregunta escrita a una tabla",
+    "quality_profile": "showcase",
+    "legend": { "mode": "hidden" },
+    "viewBox": [1080, 500]
+  },
+  "stages": [
+    { "label": "Preguntar" },
+    { "label": "Planear" },
+    { "label": "Entrenar y puntuar" },
+    { "label": "Juzgar" },
+    { "label": "Contar" }
+  ],
+  "nodes": [
+    { "id": "file", "type": "frontend", "label": "experiments/", "sublabel": "variantes y preguntas", "stage": 0, "row": 0, "tag": "en Git" },
+    { "id": "lock", "type": "security", "label": "lock.json", "sublabel": "huellas de la prueba", "stage": 0, "row": 2, "tag": "en Git" },
+    { "id": "runner", "type": "backend", "label": "runner.py", "sublabel": "ventanas y semillas", "stage": 1, "row": 0 },
+    { "id": "gate", "type": "security", "label": "lock.py", "sublabel": "abre la prueba una vez", "stage": 1, "row": 2 },
+    { "id": "training", "type": "backend", "label": "training.py", "sublabel": "solo lo que falta", "stage": 2, "row": 0 },
+    { "id": "runs", "type": "database", "label": "runs/", "sublabel": "detector y puntuaciones", "stage": 2, "row": 2, "tag": "en este equipo" },
+    { "id": "judge", "type": "backend", "label": "judge.py", "sublabel": "métricas e intervalos", "stage": 3, "row": 2 },
+    { "id": "results", "type": "database", "label": "results/", "sublabel": "solo números agregados", "stage": 3, "row": 0, "tag": "en Git" },
+    { "id": "report", "type": "backend", "label": "report.py", "sublabel": "escribe o comprueba", "stage": 4, "row": 0 },
+    { "id": "docs", "type": "frontend", "label": "docs/", "sublabel": "tablas y gráficas", "stage": 4, "row": 2, "tag": "en Git" }
+  ],
+  "flows": [
+    { "id": "asks", "from": "file", "to": "runner", "label": "TOML", "variant": "emphasis", "route": "straight" },
+    { "id": "opens", "from": "lock", "to": "gate", "label": "huellas", "variant": "security", "route": "straight" },
+    { "id": "guards", "from": "gate", "to": "runner", "label": "permiso", "variant": "security", "fromSide": "top", "toSide": "bottom", "route": "straight", "labelAt": [350, 271] },
+    { "id": "requests", "from": "runner", "to": "training", "label": "peticiones", "variant": "emphasis", "route": "straight" },
+    { "id": "keeps", "from": "training", "to": "runs", "label": "ejecución", "variant": "emphasis", "fromSide": "bottom", "toSide": "top", "route": "straight", "labelAt": [572, 271] },
+    { "id": "scores", "from": "runs", "to": "judge", "label": "puntuaciones", "variant": "emphasis", "route": "straight" },
+    { "id": "answers", "from": "judge", "to": "results", "label": "respuestas", "variant": "emphasis", "fromSide": "top", "toSide": "bottom", "route": "straight", "labelAt": [790, 271] },
+    { "id": "reads", "from": "results", "to": "report", "label": "JSON", "variant": "emphasis", "route": "straight" },
+    { "id": "writes", "from": "report", "to": "docs", "label": "entre marcas", "variant": "emphasis", "fromSide": "bottom", "toSide": "top", "route": "straight", "labelAt": [1008, 271] }
+  ]
+}

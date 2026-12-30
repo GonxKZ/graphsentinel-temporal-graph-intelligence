@@ -1,0 +1,45 @@
+# Walks through the whole evaluation with synthetic operations. It says nothing about real ones.
+
+dataset = "synthetic_events"
+seeds = [0, 1, 2]
+label_delay = 1440
+strata = ["attempt", "degree", "new_account", "payment_format"]
+
+[[variant]]
+name = "minute"
+detector = "event_boosting"
+params = { trees = { trees = 40, depth = 4, threads = 1 } }
+
+[[variant]]
+name = "daily-snapshot"
+detector = "event_boosting"
+timing = { snapshot = 1440 }
+params = { trees = { trees = 40, depth = 4, threads = 1 } }
+
+[[variant]]
+name = "missing-history"
+detector = "event_boosting"
+params = { trees = { trees = 40, depth = 4, threads = 1 } }
+control = "missing_history"
+
+[[variant]]
+name = "held-out-accounts"
+detector = "event_boosting"
+params = { trees = { trees = 40, depth = 4, threads = 1 } }
+control = "held_out_accounts"
+
+[[comparison]]
+name = "snapshot"
+question = "¿Se pierde algo por no ver lo que ha pasado hoy?"
+variant = "daily-snapshot"
+against = "minute"
+expects = "worse"
+family = "past"
+
+[[comparison]]
+name = "missing"
+question = "¿Se pierde algo si falta una de cada cinco operaciones anteriores?"
+variant = "missing-history"
+against = "minute"
+expects = "worse"
+family = "past"
