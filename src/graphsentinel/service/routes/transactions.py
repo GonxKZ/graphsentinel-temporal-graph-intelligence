@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Query, Response
+from fastapi import APIRouter, BackgroundTasks, Query, Request, Response
 
 from graphsentinel.contracts.timing import Moment, Strict
 from graphsentinel.service import cases
@@ -29,7 +29,12 @@ class Asked(Strict):
     },
 )
 def receive(
-    raw: RawOperation, _: Sender, analyst: Running, response: Response, background: BackgroundTasks
+    raw: RawOperation,
+    _: Sender,
+    analyst: Running,
+    request: Request,
+    response: Response,
+    background: BackgroundTasks,
 ) -> cases.ShownAnalysis:
     """Keep an operation and score it with what happened before it.
 
@@ -37,6 +42,7 @@ def receive(
     503 and sending it again analyses it as it would have been then.
     """
     answer = analyst.receive(raw)
+    request.state.operation = answer.operation.seq  # for the log: which operations each token has sent
     response.status_code = 201 if answer.new else 200
     if answer.opened:  # somebody will read it, and it takes too long to wait for it here
         background.add_task(analyst.explain, answer.operation, answer.analysis)

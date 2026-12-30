@@ -116,17 +116,20 @@ def test_wrong_settings_are_named(old: str, new: str, folder: Path) -> None:
         settings(folder, old, new)
 
 
-def test_a_service_at_close_has_its_own_model(folder: Path, release: Path) -> None:
+def test_the_model_at_close_draws_with_the_same_key(folder: Path) -> None:
     log = synthetic_events(0, events=3000).log
-    timing = Timing(moment=Moment.CLOSE, delay=60)
-    policy = ReviewPolicy(
-        version="1", threshold=0.1, audit_probability=0, blind_probability=0, audit_key_id="another"
-    )
-    told = description(log, seeds=(0,), model_version="test-close", timing=timing, policy=policy)
-    write_release(folder / "close", trained_members(log, seeds=1), told)
-    close = f'audit_key_id = "test"\nclose = "{folder}/close"'
-    with pytest.raises(UserError, match="test-close draws its audits with the key 'another'"):
-        open_service(settings(folder, 'audit_key_id = "test"', close))
+    members, timing = trained_members(log, seeds=1), Timing(moment=Moment.CLOSE, delay=60)
+    for key in ("another", "test"):
+        policy = ReviewPolicy(
+            version="1", threshold=0.1, audit_probability=0, blind_probability=0, audit_key_id=key
+        )
+        told = description(log, seeds=(0,), model_version=f"close-{key}", timing=timing, policy=policy)
+        write_release(folder / key, members, told)
+    line = 'audit_key_id = "test"'
+    with pytest.raises(UserError, match="close-another draws its audits with the key 'another'"):
+        open_service(settings(folder, line, f'{line}\nclose = "{folder}/another"'))
+    with listening(open_service(settings(folder, "/another", "/test"))) as address:
+        assert httpx.get(f"{address}/readyz").json() == {"status": "ready"}
 
 
 def test_what_does_not_exist_is_told_like_any_other_problem(service: Service) -> None:
@@ -209,6 +212,7 @@ def test_the_log_says_who_asked_for_what_and_nothing_of_what_was_told(
         ("GET", "/v1/accounts/{bank}/{number}", 401, None),
         ("GET", None, 404, None),
     ]
+    assert [one["operation"] for one in lines] == [1, *[None] * 6]
     assert len({one["request"] for one in lines}) == len(lines)
     assert all(one["milliseconds"] > 0 and one["level"] == "info" for one in lines)
     for secret in ("A-1", "A-2", "t-1", "98765", "house", "token-of", "k-987", "22:13:30"):

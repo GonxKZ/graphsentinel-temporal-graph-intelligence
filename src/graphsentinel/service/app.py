@@ -162,13 +162,14 @@ class Envelope:
 
 def _write_down(scope: Scope, number: str, status: int, seconds: float) -> None:
     """Write the shape of the path and not the path, which can have an account."""
-    route = scope.get("route")
+    route, state = scope.get("route"), scope.get("state", {})
     fields = {
         "request": number,
         "method": scope["method"],
         "route": getattr(route, "path", None),
         "status": status,
         "milliseconds": round(seconds * 1000, 1),
-        "token": scope.get("state", {}).get("token"),
+        "token": state.get("token"),
+        "operation": state.get("operation"),  # its order of arrival, when somebody sends one
     }
     LOGGER.log(logging.ERROR if status >= 500 else logging.INFO, "request", extra={"fields": fields})
