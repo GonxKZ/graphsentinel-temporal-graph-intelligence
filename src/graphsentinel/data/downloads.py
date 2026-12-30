@@ -24,23 +24,26 @@ from graphsentinel.data import DataError
 _BLOCK: Final = 1024 * 1024
 _logger = logging.getLogger(__name__)
 
+# A file below some folder. What has changed is deleted, so nobody may name a file that is anywhere else.
+type Inside = Annotated[str, StringConstraints(pattern=r"^\w[\w.-]*(/\w[\w.-]*)*$")]
+
 
 class RemoteFile(Strict):
-    name: str
+    path: Inside  # among the downloads
     url: Annotated[str, StringConstraints(pattern=r"^https://")]
     size: int = Field(gt=0)  # bytes
     sha256: Sha256 | None = None  # None: nobody here has had this file, so only its size can be checked
 
 
-def obtain(file: RemoteFile, folder: Path) -> Path:
-    """Return that file of the folder, and download it first if it is missing. An altered one is deleted."""
-    path = folder / file.name
+def obtain(file: RemoteFile, downloads: Path) -> Path:
+    """Return where the file is, and download it first if it is missing. An altered one is deleted."""
+    path = downloads / file.path
     if path.exists():
         _check(path, file)
         return path
-    folder.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=folder, prefix=".unfinished-") as unfinished:
-        draft = Path(unfinished) / file.name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=path.parent, prefix=".unfinished-") as unfinished:
+        draft = Path(unfinished) / path.name
         _download(file, draft)
         _check(draft, file)
         return draft.rename(path)
@@ -57,11 +60,11 @@ def _check(path: Path, file: RemoteFile) -> None:
         return
     path.unlink()
     told = f"{size:,} bytes instead of {file.size:,}" if size != file.size else "another SHA-256"
-    raise DataError(f"{file.name} is not the file of the catalogue: it has {told}. It has been deleted")
+    raise DataError(f"{file.path} is not the file of the catalogue: it has {told}. It has been deleted")
 
 
 def _download(file: RemoteFile, path: Path) -> None:
-    _logger.info("Downloading %s, %.1f MB", file.name, file.size / 1e6)
+    _logger.info("Downloading %s, %.1f MB", file.path, file.size / 1e6)
     left = file.size + 1  # one byte too many is enough to know that it is another file
     try:
         with _https().open(file.url, timeout=60) as answer, path.open("wb") as copy:

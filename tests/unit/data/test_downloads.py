@@ -16,7 +16,7 @@ from graphsentinel.data.downloads import RemoteFile, obtain
 
 CONTENT = b"txId,class\n1,unknown\n"
 ADDRESS = "https://example.org/classes.csv"
-FILE = RemoteFile(name="classes.csv", url=ADDRESS, size=len(CONTENT), sha256=sha256(CONTENT).hexdigest())
+FILE = RemoteFile(path="net/classes.csv", url=ADDRESS, size=len(CONTENT), sha256=sha256(CONTENT).hexdigest())
 
 type Page = tuple[int, bytes | BinaryIO, Mapping[str, str]]
 type Serve = Callable[[Mapping[str, Page]], list[str]]
@@ -46,31 +46,36 @@ def serve(monkeypatch: pytest.MonkeyPatch) -> Serve:
     return start
 
 
+def _files(folder: Path) -> list[str]:
+    return [str(path.relative_to(folder)) for path in folder.rglob("*") if not path.is_dir()]
+
+
 def test_a_missing_file_is_downloaded_once(tmp_path: Path, serve: Serve) -> None:
     asked = serve({ADDRESS: (200, CONTENT, {})})
     for _ in range(2):
         assert obtain(FILE, tmp_path / "downloads").read_bytes() == CONTENT
     assert asked == [ADDRESS]
-    assert [path.name for path in (tmp_path / "downloads").iterdir()] == ["classes.csv"]
+    assert _files(tmp_path) == ["downloads/net/classes.csv"]
 
 
 def test_a_copy_that_was_already_there_is_used_through_a_link(tmp_path: Path, serve: Serve) -> None:
     asked = serve({})
+    (tmp_path / "net").mkdir()
     (tmp_path / "mine.csv").write_bytes(CONTENT)
-    (tmp_path / "classes.csv").symlink_to(tmp_path / "mine.csv")
+    (tmp_path / FILE.path).symlink_to(tmp_path / "mine.csv")
     assert obtain(FILE, tmp_path).read_bytes() == CONTENT
     assert asked == []
 
 
 def test_an_altered_copy_is_deleted_and_what_it_was_a_link_to_is_not(tmp_path: Path, serve: Serve) -> None:
     asked = serve({ADDRESS: (200, CONTENT, {})})
+    (tmp_path / "net").mkdir()
     (tmp_path / "mine.csv").write_bytes(CONTENT.replace(b"1", b"2"))
-    (tmp_path / "classes.csv").symlink_to(tmp_path / "mine.csv")
-    with pytest.raises(DataError, match=r"classes\.csv .*deleted"):
+    (tmp_path / FILE.path).symlink_to(tmp_path / "mine.csv")
+    with pytest.raises(DataError, match=r"net/classes\.csv .*deleted"):
         obtain(FILE, tmp_path)
     assert asked == []  # the person decides whether to download it again
-    assert not (tmp_path / "classes.csv").is_symlink()
-    assert (tmp_path / "mine.csv").exists()
+    assert _files(tmp_path) == ["mine.csv"]
 
 
 @pytest.mark.parametrize(
@@ -82,7 +87,7 @@ def test_a_download_that_is_not_the_file_leaves_nothing_behind(
     serve({ADDRESS: (200, body, {})})
     with pytest.raises(DataError, match=r"classes\.csv"):
         obtain(FILE, tmp_path)
-    assert list(tmp_path.iterdir()) == []
+    assert _files(tmp_path) == []
 
 
 def test_a_server_that_never_stops_cannot_fill_the_disk(tmp_path: Path, serve: Serve) -> None:
@@ -100,7 +105,7 @@ def test_a_server_that_never_stops_cannot_fill_the_disk(tmp_path: Path, serve: S
     with pytest.raises(DataError, match=r"classes\.csv"):
         obtain(FILE, tmp_path)
     assert body.sent == FILE.size + 1
-    assert list(tmp_path.iterdir()) == []
+    assert _files(tmp_path) == []
 
 
 def test_a_redirect_is_followed_to_https(tmp_path: Path, serve: Serve) -> None:
@@ -115,7 +120,7 @@ def test_a_redirect_to_anything_else_is_refused(there: str, tmp_path: Path, serv
     serve({ADDRESS: (302, b"", {"Location": there})})
     with pytest.raises(DataError, match=r"https://example\.org/classes\.csv cannot be downloaded"):
         obtain(FILE, tmp_path)
-    assert list(tmp_path.iterdir()) == []
+    assert _files(tmp_path) == []
 
 
 def test_an_error_of_the_server_is_told_with_the_address(tmp_path: Path, serve: Serve) -> None:
@@ -124,9 +129,13 @@ def test_an_error_of_the_server_is_told_with_the_address(tmp_path: Path, serve: 
         obtain(FILE, tmp_path)
 
 
-def test_the_catalogue_takes_no_address_that_can_be_changed_on_the_way() -> None:
-    with pytest.raises(ValueError, match="url"):
-        RemoteFile(name="classes.csv", url="http://example.org/classes.csv", size=1)
+@pytest.mark.parametrize("change", [{"url": "http://example.org/classes.csv"}, {"path": "../classes.csv"}])
+def test_the_catalogue_takes_neither_other_folders_nor_addresses_that_can_be_changed_on_the_way(
+    change: dict[str, str],
+) -> None:
+    (field,) = change
+    with pytest.raises(ValueError, match=field):
+        RemoteFile.model_validate(FILE.model_dump() | change)
 
 
 def test_a_file_that_nobody_has_seen_is_only_checked_by_its_size(tmp_path: Path, serve: Serve) -> None:

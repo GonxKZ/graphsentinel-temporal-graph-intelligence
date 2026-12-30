@@ -1,29 +1,59 @@
 """Keeps the converted tables of each data set in a folder, with a manifest that says what they come from."""
 
-import shutil
-from collections.abc import Iterator, Mapping, Sequence
+import logging
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Final, Literal
 
 import polars as pl
+from polars.exceptions import PolarsError
 from pydantic import ValidationError
 
 from graphsentinel.contracts.releases import Sha256
 from graphsentinel.contracts.timing import Strict
 from graphsentinel.data import DataError
-from graphsentinel.data.downloads import digest
+from graphsentinel.data.downloads import Inside, RemoteFile, digest, obtain
 
 MANIFEST: Final = "manifest.json"
+_logger = logging.getLogger(__name__)
+
+type Converted = tuple[Mapping[str, pl.DataFrame], Mapping[str, int]]  # the tables, and what to count of them
 
 
 class Manifest(Strict):
     """It holds neither dates nor machines: the same rows always give the same manifest."""
 
     version: Literal[1] = 1  # it changes with the tables, and those of another version are not read
-    sources: Mapping[str, Sha256]  # original files, by their path among the downloads
-    tables: Mapping[str, Sha256]
+    sources: Mapping[Inside, Sha256]  # original files, by their path among the downloads
+    tables: Mapping[Inside, Sha256]
     counts: Mapping[str, int]
+
+
+def prepare(
+    folder: Path, downloads: Path, files: Sequence[RemoteFile], convert: Callable[..., Converted]
+) -> None:
+    """Convert these files into the tables of the folder, unless it already holds what they give."""
+    if _comes_from(folder, files):
+        _logger.info("%s was already prepared", folder.name)
+        return
+    paths = [obtain(file, downloads) for file in files]
+    _logger.info("Converting %s", folder.name)
+    try:
+        frames, counts = convert(*paths)
+    except (PolarsError, UnicodeError) as error:
+        raise DataError(f"{folder.name} cannot be converted: {error}") from error
+    sources = {file.path: file.sha256 or digest(path) for file, path in zip(files, paths, strict=True)}
+    write(folder, frames, sources=sources, counts=counts)
+
+
+def _comes_from(folder: Path, files: Sequence[RemoteFile]) -> bool:
+    try:
+        found = manifest(folder)
+    except DataError:
+        return False
+    same = {file.path: file.sha256 or found.sources.get(file.path) for file in files} == found.sources
+    return same and not list(altered(folder, found.tables))
 
 
 def write(
@@ -44,7 +74,7 @@ def write(
         manifest = Manifest(sources=sources, tables=found, counts=counts)
         (draft / MANIFEST).write_text(manifest.model_dump_json(indent=2) + "\n", encoding="utf-8")
         if folder.exists():
-            shutil.rmtree(folder)
+            folder.rename(draft.with_suffix(".replaced"))  # it is deleted with the temporary folder
         draft.rename(folder)
 
 
@@ -67,9 +97,10 @@ def read(folder: Path, name: str, columns: Sequence[str] | None = None) -> pl.Da
     return pl.read_parquet(folder / f"{name}.parquet", columns=None if columns is None else list(columns))
 
 
-def altered(folder: Path) -> Iterator[Path]:
-    """Hash the tables again. Delete the ones that have changed and say which they are."""
-    for name, expected in manifest(folder).tables.items():
-        if digest(folder / name) != expected:
-            (folder / name).unlink()
-            yield folder / name
+def altered(folder: Path, expected: Mapping[str, str]) -> Iterator[Path]:
+    """Hash those files again. Delete the ones that have changed and say which they are."""
+    for name, sha256 in expected.items():
+        path = folder / name
+        if path.exists() and digest(path) != sha256:
+            path.unlink()
+            yield path
