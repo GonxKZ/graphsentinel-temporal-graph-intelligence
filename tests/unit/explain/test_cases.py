@@ -27,6 +27,11 @@ def test_the_candidates_are_the_latest_events_of_both_accounts_with_their_age_an
     assert case.attributes["usd_cents"].tolist() == LOG.usd_cents[PAST].tolist()
 
 
+def test_the_events_of_an_account_that_pays_itself_are_not_told_twice() -> None:
+    case = HistoryCase.of(ByEvent(LOG, {}), replace(OPERATION, payee=OPERATION.payer), VIEW, 20)
+    assert list(case.events) == sorted(LATEST[0])
+
+
 def test_each_row_is_scored_without_what_it_leaves_out() -> None:
     model = ByEvent(LOG, {PAST[2]: 0.3, PAST[5]: -0.05})
     case = HistoryCase.of(model, OPERATION, VIEW, 20)
