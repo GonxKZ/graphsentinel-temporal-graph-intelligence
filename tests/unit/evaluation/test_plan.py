@@ -20,6 +20,17 @@ def planned(path: Path) -> Plan:
     return Planner(Library(data_root())).plan(path)
 
 
+@pytest.fixture
+def twin(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Find the synthetic transactions under any name, as if there were another data set of their kind."""
+
+    def load(_: str) -> AnyDatasetSpec:
+        return DATASETS.load("synthetic_transactions")
+
+    for module in ("plan", "training"):
+        monkeypatch.setattr(f"graphsentinel.evaluation.{module}.DATASETS", SimpleNamespace(load=load))
+
+
 def spans(plan: Plan) -> list[tuple[str, int, int]]:
     return [(one.variant.name, one.period.score_start, one.period.score_end) for one in plan.windows]
 
@@ -53,6 +64,17 @@ def test_a_window_learns_its_calibrator_from_the_one_before(root: Path) -> None:
     assert first.earlier is None
     assert second.earlier is not None
     assert second.earlier.requests == first.requests
+
+
+@pytest.mark.usefixtures("twin")
+def test_a_model_goes_to_another_data_set_with_the_calibrator_of_its_own(root: Path) -> None:
+    text = SMALL.replace('name = "alone"', 'name = "alone"\nscore_on = "twin"')
+    last = planned(experiment(root, text=text.replace('against = "alone"', "against = 0.5"))).windows[-1]
+    assert last.earlier is not None
+    assert (last.variant.name, last.dataset) == ("alone", "twin")
+    assert last.earlier.dataset == "synthetic_transactions"
+    scored_on = {turn.scored_on for turns in last.earlier.requests.values() for turn in turns}
+    assert scored_on == {"synthetic_transactions"}
 
 
 def test_the_test_is_calibrated_with_the_last_window_of_the_validation(root: Path) -> None:
@@ -170,18 +192,11 @@ def test_a_detector_may_not_know_how_to_wait(root: Path, monkeypatch: pytest.Mon
         planned(experiment(root))
 
 
-def test_both_sides_of_a_question_are_about_the_same_data(
-    root: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+@pytest.mark.usefixtures("twin")
+def test_both_sides_of_a_question_are_about_the_same_data(root: Path) -> None:
     experiment(root, "area/last", SMALL.replace("seeds", 'partition = "test"\nseeds', 1))
     with pytest.raises(UserError, match="area/last is about other data"):
         planned(experiment(root, text=SMALL.replace('against = "alone"', 'against = "last/alone"')))
-
-    def load(_: str) -> AnyDatasetSpec:
-        return DATASETS.load("synthetic_transactions")
-
-    for module in ("plan", "training"):
-        monkeypatch.setattr(f"graphsentinel.evaluation.{module}.DATASETS", SimpleNamespace(load=load))
     text = SMALL.replace('name = "alone"', 'name = "alone"\nscore_on = "twin"')
     with pytest.raises(UserError, match="each side scored a different data set"):
         planned(experiment(root, text=text))
