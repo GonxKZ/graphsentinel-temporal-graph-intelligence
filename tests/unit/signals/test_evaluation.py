@@ -110,6 +110,17 @@ def test_those_who_launder_together_are_a_single_case() -> None:
     assert (alone[0] == alone[2], alone[0] == alone[3], alone[3] == alone[4]) == (True, False, True)
 
 
+def test_an_attempt_is_not_the_account_of_its_number() -> None:
+    log = log_of(
+        [(1, 0, 1, True), (2, 1, 2, True), (3, 3, 4, True), (4, 5, 6, True), (5, 7, 8, False)], accounts=9
+    )
+    # There is also an account 5, and it is of the other scheme.
+    attempts = Attempts(np.array([0, 2]), np.array([5, 5]), ("chain",) * 6)
+    block = outcome(log, attempts, 0, 10).block
+    assert len(set(block[:5])) == 1
+    assert len(set(block)) == 4
+
+
 def test_the_schemes_may_name_operations_that_the_log_does_not_have_yet() -> None:
     log = log_of([(1, 0, 1, True), (2, 1, 2, True), (3, 3, 4, True)])
     attempts = Attempts(np.array([0, 2, 3, 9]), np.array([0, 0, 0, 0]), ("chain",))
@@ -226,6 +237,27 @@ def test_the_same_number_of_entities_is_looked_at_with_every_signal() -> None:
     assert [one.found for one in told.verdicts] == pytest.approx([2 / 3, 1 / 3])
 
 
+def test_a_scheme_is_drawn_whole_or_not_at_all() -> None:
+    guilty = np.arange(40) < 10
+    found = Outcome(np.arange(40)[:, None], guilty, np.where(guilty, 0, 1))
+    other = np.random.default_rng(0).random(40)
+    told = compare(found, {DERIVED: guilty.astype(np.float64), FELL_BEFORE: other}, draws=200).verdicts[1]
+    # Each block comes out once and the lead is the one of all, or only the guilty do and nobody errs.
+    assert told.interval == (0, pytest.approx(told.lead))
+
+
+@pytest.mark.parametrize("above", [2, 3])
+def test_the_interval_leaves_out_five_draws_in_a_hundred(above: int) -> None:
+    # Without the innocents that one of the rules puts first there is no lead: 13 or 4 draws in a hundred.
+    guilty, wrong = np.arange(20) == 0, np.zeros(20)
+    wrong[0], wrong[1 : above + 1] = 0.5, 1
+    found, right = Outcome(np.arange(20)[:, None], guilty, np.arange(20)), guilty.astype(np.float64)
+    ahead = compare(found, {DERIVED: right, FELL_BEFORE: wrong}).verdicts[1]
+    behind = compare(found, {DERIVED: wrong, FELL_BEFORE: right}).verdicts[1]
+    assert ahead.interval[0] == 0 < ahead.lead
+    assert behind.lead < 0 == behind.interval[1]
+
+
 def test_a_half_life_is_changed_only_when_the_days_can_tell_them_apart() -> None:
     log, past, found = planted(1, np.array([5]))
     choice = choose_settings(log, past, found, 6 * DAY, RiskSettings(), draws=200)
@@ -261,6 +293,14 @@ def test_the_groups_are_judged_with_the_attempts_half_seen() -> None:
     assert choose_threshold([half, all_of_it, nothing]) is all_of_it
     with pytest.raises(ValueError, match="no attempt had 3"):
         group_scores(events, attempts, 3, RiskSettings())
+
+
+def test_between_equal_thresholds_the_one_that_shows_less_is_chosen() -> None:
+    events = scored((1, 0, 1, 1, 0.9), (2, 1, 2, 1, 0.9), (3, 2, 3, 1, 0.9))
+    attempts = Attempts(np.array([10, 11, 12]), np.zeros(3, dtype=np.int64), ("chain",))
+    low, high = group_scores(events, attempts, 50, RiskSettings(), (0.2, 0.5))
+    assert low.both == high.both
+    assert choose_threshold([low, high]) is choose_threshold([high, low]) is high
 
 
 def test_an_attempt_takes_the_group_that_holds_most_of_it_and_the_cleanest_of_those() -> None:

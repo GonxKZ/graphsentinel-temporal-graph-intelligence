@@ -145,6 +145,16 @@ def test_stability_counts_only_the_copies_that_keep_the_score() -> None:
     assert measure(same, occlusion, 2, seed=0)[0].under_noise is None  # it does not know how to move
 
 
+def test_each_case_moves_in_its_own_way() -> None:
+    weights = (0.3, 0.2, 0.0, 0.0)
+    same, other, far = Additive(weights), Additive((0.3, 0.0, 0.2, 0.0)), Additive((0.0, 0.0, 0.0, 0.1))
+    case = Moving(weights, copies=(same, *[far] * 4, other, *[far] * 4))
+    assert steady_copies(case, 1) == [other]
+    occlusion = {"occlusion": METHODS["occlusion"]}
+    told = [measure(case, occlusion, 2, seed=seed)[0].under_noise for seed in (0, 1)]
+    assert told == [1, pytest.approx(1 / 3)]
+
+
 def measured_with(size: int, candidates: int, methods: Mapping[str, float]) -> list[Measured]:
     """Return the same case measured for several methods, each with the necessity that it is given."""
     case = Additive((0.1,) * candidates)

@@ -64,6 +64,14 @@ def test_an_event_that_the_others_make_unnecessary_is_not_in_the_counterfactual(
     assert found.counterfactual == (PAST[1], PAST[2])
 
 
+def test_of_two_ways_to_end_the_alert_the_one_with_the_largest_effects_stays() -> None:
+    weights, pairs = {PAST[0]: 0.06, PAST[1]: 0.05, PAST[2]: 0.15}, {frozenset(PAST[:2]): 0.11}
+    found = explain(ByEvent(LOG, weights, 0.2, pairs), OPERATION, VIEW)
+    assert [one.event for one in found.events[:3]] == list(PAST[:3])
+    # Without the second and the third there is no alert either.
+    assert found.counterfactual == (PAST[0], PAST[2])
+
+
 def test_an_event_that_lowers_the_score_stays_even_if_the_alert_would_end_without_it() -> None:
     # Any of the two is enough for an alert, and both together score less than the second one alone.
     weights, pairs = {PAST[0]: 0.35, PAST[1]: 0.5}, {frozenset(PAST[:2]): -0.45}

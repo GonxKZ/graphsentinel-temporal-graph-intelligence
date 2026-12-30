@@ -62,6 +62,8 @@ def test_it_tells_the_explanation_of_the_operation_with_the_past_that_the_model_
     answer, found = model.assess(operation, view), explain(model, operation, view)
     assert f"(operation {event})" in told.splitlines()[0]
     assert f"probability {answer.probability:.3f}" in told
+    alerts = answer.probability >= model.manifest.policy.threshold
+    assert f"  {'enough' if alerts else 'not enough'} for an alert" in told
     assert f"{found.without_history:.3f} without the history" in told
     expected = list(reasons(found, answer, lambda one: f"operation {one}"))
     assert len(expected) > 5
@@ -102,6 +104,14 @@ def test_it_lists_the_first_five_and_what_is_enough_to_end_the_alert() -> None:
     assert "among the 9 latest" in "\n".join(text)
     assert "  Without operation 4 and operation 7 there would be no alert." in text
     assert "  +1.250  usd = 6.5" in text  # the base is not a column that the model reads
+
+
+def test_the_columns_that_weighed_most_are_the_first_ones() -> None:
+    names = [f"c{place}" for place in range(7)]
+    columns = tuple(ColumnEffect(name, 7.0 - place) for place, name in enumerate(names))
+    answer = Assessment(0.61, (0.5, 0.7), (0.4,), dict.fromkeys(names, 1.0), ())
+    text = list(reasons(replace(FOUND, columns=columns), answer, str))
+    assert [line.split()[1] for line in text[-5:]] == names[:5]
 
 
 def test_it_says_how_far_the_list_can_be_trusted() -> None:
