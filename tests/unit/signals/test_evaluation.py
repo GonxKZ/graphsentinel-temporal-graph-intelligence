@@ -110,6 +110,12 @@ def test_those_who_launder_together_are_a_single_case() -> None:
     assert (alone[0] == alone[2], alone[0] == alone[3], alone[3] == alone[4]) == (True, False, True)
 
 
+def test_the_schemes_may_name_operations_that_the_log_does_not_have_yet() -> None:
+    log = log_of([(1, 0, 1, True), (2, 1, 2, True), (3, 3, 4, True)])
+    attempts = Attempts(np.array([0, 2, 3, 9]), np.array([0, 0, 0, 0]), ("chain",))
+    assert len(set(outcome(log, attempts, 0, 10).block)) == 1
+
+
 @given(
     st.lists(
         st.tuples(st.booleans(), st.sampled_from([0.0, 0.1, 0.2, 0.7]), st.integers(0, 3)),

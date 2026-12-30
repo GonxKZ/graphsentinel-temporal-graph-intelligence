@@ -87,7 +87,8 @@ def outcome(log: EventLog, attempts: Attempts, start: int, end: int, *, pairs: b
 def _schemes(log: EventLog, attempts: Attempts, crimes: Ints) -> Ints:
     """Number laundering operations: the same number for a known attempt or for a chain of shared accounts."""
     attempt = np.full(len(log), -1, dtype=np.int64)
-    attempt[attempts.event] = attempts.attempt
+    here = attempts.event < len(log)  # a log that was cut comes with the attempts of the whole file
+    attempt[attempts.event[here]] = attempts.attempt[here]
     named = crimes[attempt[crimes] >= 0]
     # Each attempt works as one more account, which all of its operations share.
     payer = np.concatenate([log.payer[crimes], log.payer[named]])
