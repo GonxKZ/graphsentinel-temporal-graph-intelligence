@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "diagram_type": "dataflow",
+  "meta": {
+    "title": "GraphSentinel: de los ficheros originales a los datos de un modelo",
+    "quality_profile": "showcase",
+    "legend": { "mode": "hidden" },
+    "viewBox": [1070, 620]
+  },
+  "stages": [
+    { "label": "Originales" },
+    { "label": "Comprobar" },
+    { "label": "Convertir" },
+    { "label": "Tablas" },
+    { "label": "Leer" }
+  ],
+  "nodes": [
+    { "id": "elliptic-files", "type": "external", "label": "Elliptic", "sublabel": "tres ficheros", "stage": 0, "row": 0, "width": 132 },
+    { "id": "ibm-files", "type": "external", "label": "IBM AMLworld", "sublabel": "tres por variante", "stage": 0, "row": 2, "width": 132 },
+    { "id": "obtain", "type": "security", "label": "downloads.py", "sublabel": "tamaño y SHA-256", "stage": 1, "row": 1, "width": 132 },
+    { "id": "catalogue", "type": "messagebus", "label": "catalogue/", "sublabel": "lo que se espera", "stage": 1, "row": 3, "width": 132 },
+    { "id": "convert-elliptic", "type": "backend", "label": "elliptic.py", "sublabel": "aparta el futuro", "stage": 2, "row": 0, "width": 132 },
+    { "id": "convert-ibm", "type": "backend", "label": "ibm_files.py", "sublabel": "rompe el orden", "stage": 2, "row": 2, "width": 132 },
+    { "id": "elliptic-tables", "type": "database", "label": "tables/elliptic", "sublabel": "con el futuro aparte", "stage": 3, "row": 0, "width": 132 },
+    { "id": "ibm-tables", "type": "database", "label": "tables/ibm_*", "sublabel": "importes enteros", "stage": 3, "row": 2, "width": 132 },
+    { "id": "graph", "type": "frontend", "label": "TransactionGraph", "sublabel": "51 columnas", "stage": 4, "row": 0, "width": 132 },
+    { "id": "log", "type": "frontend", "label": "EventLog", "sublabel": "en dólares", "stage": 4, "row": 1, "width": 132 },
+    { "id": "raw", "type": "frontend", "label": "RawOperations", "sublabel": "con sus nombres", "stage": 4, "row": 2, "width": 132 },
+    { "id": "truth", "type": "frontend", "label": "Truth", "sublabel": "solo para evaluar", "stage": 4, "row": 3, "width": 132 }
+  ],
+  "flows": [
+    { "id": "elliptic-arrives", "from": "elliptic-files", "to": "obtain", "label": "153 MB", "variant": "emphasis" },
+    { "id": "ibm-arrives", "from": "ibm-files", "to": "obtain", "label": "510 o 698 MB", "variant": "emphasis" },
+    { "id": "says-hashes", "from": "catalogue", "to": "obtain", "label": "huellas", "variant": "dashed" },
+    { "id": "says-rates", "from": "catalogue", "to": "convert-ibm", "label": "cambios", "variant": "dashed" },
+    { "id": "checked-elliptic", "from": "obtain", "to": "convert-elliptic", "label": "intactos", "variant": "emphasis" },
+    { "id": "checked-ibm", "from": "obtain", "to": "convert-ibm", "label": "intactos", "variant": "emphasis" },
+    { "id": "writes-elliptic", "from": "convert-elliptic", "to": "elliptic-tables", "label": "por paso", "variant": "emphasis" },
+    { "id": "writes-ibm", "from": "convert-ibm", "to": "ibm-tables", "label": "por minuto", "variant": "emphasis" },
+    { "id": "gives-graph", "from": "elliptic-tables", "to": "graph", "label": "load", "variant": "emphasis" },
+    { "id": "gives-log", "from": "ibm-tables", "to": "log", "label": "load", "variant": "emphasis" },
+    { "id": "gives-raw", "from": "ibm-tables", "to": "raw", "label": "raw", "labelDx": 21 },
+    { "id": "gives-truth", "from": "ibm-tables", "to": "truth", "label": "truth" }
+  ]
+}
