@@ -108,6 +108,21 @@ def open_when_the_same_file_was_answered_with_another_name(root: Path) -> None:
     (root / "results" / "final" / "small.json").rename(root / "results" / "final" / "other.json")
 
 
+def ask_about_another(root: Path) -> None:
+    """Lock an experiment that compares itself with another one, and that other one too."""
+    experiment(root, "final/small", FINAL.replace('against = "alone"', 'against = "other/alone"'))
+    experiment(root, "final/other", FINAL)
+    commit(root)
+    lock(root)
+    commit(root)
+
+
+def open_after_changing_the_one_that_it_asks_about(root: Path) -> None:
+    ask_about_another(root)
+    experiment(root, "final/other", FINAL.replace("hops = 0", "hops = 2"))
+    commit(root)
+
+
 @pytest.mark.parametrize(
     ("prepare", "message"),
     [
@@ -117,6 +132,7 @@ def open_when_the_same_file_was_answered_with_another_name(root: Path) -> None:
         (open_with_the_lock_out_of_git, "in no commit: experiments/lock.json"),
         (open_twice, "already opened"),
         (open_when_the_same_file_was_answered_with_another_name, "already opened"),
+        (open_after_changing_the_one_that_it_asks_about, "final/other.toml is not in experiments/lock.json"),
     ],
 )
 def test_the_test_stays_closed(prepare: Callable[[Path], None], message: str, repository: Path) -> None:
@@ -151,7 +167,15 @@ def test_the_answers_to_other_questions_do_not_close_it(repository: Path) -> Non
     lock(repository)
     held = commit(repository)
     place = Place.of(repository / "experiments" / "final" / "small.toml")
-    assert allowed(place, repository / "results") == held
+    assert allowed(place, (), repository / "results") == held
+
+
+def test_the_one_that_it_asks_about_may_have_its_answer_already(repository: Path) -> None:
+    ask_about_another(repository)
+    Runner().run(repository / "experiments" / "final" / "other.toml", lambda _: None)
+    before = trainings()
+    assert run(repository).is_file()
+    assert trainings() == before  # both ask for the same variants
 
 
 def test_without_a_repository_nothing_is_opened(root: Path) -> None:

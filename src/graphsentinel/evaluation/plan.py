@@ -41,8 +41,13 @@ class Place:
         return cls(whole.parents[2], whole.parent.name, whole.stem)
 
     @property
+    def file(self) -> str:
+        """Name it from the root of the repository, as Git does."""
+        return f"{EXPERIMENTS}/{self.area}/{self.name}.toml"
+
+    @property
     def path(self) -> Path:
-        return self.root / EXPERIMENTS / self.area / f"{self.name}.toml"
+        return self.root / self.file
 
     def __str__(self) -> str:
         return f"{self.area}/{self.name}"

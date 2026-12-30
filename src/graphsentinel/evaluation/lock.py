@@ -2,7 +2,7 @@
 
 import shutil
 import subprocess
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from datetime import UTC, date, datetime
 from hashlib import sha256
 from pathlib import Path
@@ -65,18 +65,26 @@ def lock(root: Path, reason: str | None = None) -> tuple[Entry, ...]:
     return entries
 
 
-def allowed(place: Place, results: Path) -> str:
-    """Return the commit that locked this experiment, or refuse to open the test for it."""
-    root, file = place.root, place.path.relative_to(place.root).as_posix()
+def allowed(place: Place, others: Iterable[Place], results: Path) -> str:
+    """Return the commit that locked this experiment, or refuse to open the test for it.
+
+    The others are those that it compares itself with. They are scored too, so they have to be locked,
+    but they may already have an answer.
+    """
+    root = place.root
     if not (root / _LOCK).exists():
-        raise LockError(f"nothing is locked: commit {file} and then use `graphsentinel experiments lock`")
-    digest = _digest(place.path)
-    if unsaved := _unsaved(root, file, _LOCK):
+        raise LockError(
+            f"nothing is locked: commit {place.file} and then use `graphsentinel experiments lock`"
+        )
+    files = {one.file: _digest(one.path) for one in (place, *others)}
+    if unsaved := _unsaved(root, *files, _LOCK):
         raise LockError(f"the test is not opened with changes that are in no commit: {', '.join(unsaved)}")
-    if digest not in {one.sha256 for one in _read(root).entries if one.file == file}:
-        raise LockError(f"{file} is not in {_LOCK} as it is now: `graphsentinel experiments lock`")
+    held = {(one.file, one.sha256) for one in _read(root).entries}
+    for file, digest in files.items():
+        if (file, digest) not in held:
+            raise LockError(f"{file} is not in {_LOCK} as it is now: `graphsentinel experiments lock`")
     for path in sorted(results.rglob("*.json")):
-        if path == results / place.area / f"{place.name}.json" or digest in _answered(path):
+        if path == results / place.area / f"{place.name}.json" or files[place.file] in _answered(path):
             raise LockError(f"the test was already opened for {place}: the answer is in {path}")
     return _git(root, "log", "-1", "--format=%H", "--", _LOCK).strip()
 

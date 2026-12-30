@@ -19,7 +19,7 @@ Además, es fácil engañarse sin querer. Basta con mirar la prueba dos veces, c
 
 **La huella de una ejecución sale de lo que decide su resultado**: el detector con todos sus parámetros, los datos tal como se leen, la ventana, el retraso, la semilla y el código que aprende y puntúa, sin comentarios. No incluye el nombre del experimento, y por eso dos que piden lo mismo comparten la ejecución y uno cortado sigue donde estaba. Lo que hay guardado detrás de una clase desconocida tampoco entra: no puede decidir nada.
 
-**La prueba se abre una vez.** `graphsentinel experiments lock` apunta en `experiments/lock.json` la huella de cada archivo de `experiments/final/`. El ejecutor no arranca si la huella no está, si el archivo o el candado tienen cambios sin guardar en Git o si ese archivo ya tiene respuesta. Si aparece un error después de abrirla, se añade otro archivo con el motivo y se publican los dos resultados.
+**La prueba se abre una vez.** `graphsentinel experiments lock` apunta en `experiments/lock.json` la huella de cada archivo de `experiments/final/`. El ejecutor no arranca si la huella no está, si el archivo o el candado tienen cambios sin guardar en Git o si ese archivo ya tiene respuesta. Si se compara con una variante de otro archivo, ese otro también tiene que estar en el candado. Si aparece un error después de abrirla, se añade otro archivo con el motivo y se publican los dos resultados.
 
 **Las respuestas no las escribe nadie.** Las calcula una sola regla, que está en la [nota matemática](../matematicas/evaluacion.md). Las tablas de los documentos salen de `results/` con `graphsentinel report`, y el CI falla si alguna no coincide.
 

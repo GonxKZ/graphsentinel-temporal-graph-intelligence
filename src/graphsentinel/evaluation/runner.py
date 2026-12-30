@@ -44,7 +44,7 @@ class Runner:
         if plan.file.partition == "test":
             if self._results is not None:
                 raise ExperimentError("the test is opened once, so its result goes where everybody sees it")
-            locked_by = allowed(plan.place, results)
+            locked_by = allowed(plan.place, plan.others, results)
         trainings = plan.trainings()
         for number, (variant, request) in enumerate(trainings, 1):
             repeated = Run.find(request) is not None
