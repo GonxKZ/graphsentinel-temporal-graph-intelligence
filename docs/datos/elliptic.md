@@ -119,7 +119,7 @@ No es un resultado del proyecto. Sirve para saber que los datos se leen bien: si
 
 ## Licencia y cita
 
-[CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/). No permite usos comerciales, y entrenar con estos datos para un producto sería uno. De aquí solo salen métricas agregadas: ni tablas, ni modelos, ni la puntuación de una transacción ([ADR 0005](../adr/0005-licencias-y-que-se-publica.md)).
+[CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/). No permite usos comerciales, y entrenar con estos datos para un producto sería uno. De aquí solo salen métricas agregadas: ni tablas, ni modelos, ni la puntuación de una transacción. Creative Commons recomienda no entrenar con obras «sin derivadas» a quien no quiera correr ningún riesgo. El [ADR 0005](../adr/0005-licencias-y-que-se-publica.md) cuenta por qué aquí sí se entrena.
 
 Elliptic pide que se cite [su web](https://www.elliptic.co) y el artículo: M. Weber, G. Domeniconi, J. Chen, D. K. I. Weidele, C. Bellei, T. Robinson y C. E. Leiserson, «Anti-Money Laundering in Bitcoin: Experimenting with Graph Convolutional Networks for Financial Forensics», KDD ’19 Workshop on Anomaly Detection in Finance, 2019.
 

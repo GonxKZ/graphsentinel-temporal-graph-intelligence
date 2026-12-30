@@ -17,7 +17,7 @@ SOURCE = DatasetSpec(
     validation=(_steps(14, 15, 19), _steps(19, 20, 24), _steps(24, 25, 29), _steps(29, 30, 34)),
     # Two parts, because in step 43 a dark market closed. What the models had learnt stopped working then.
     test=(_steps(34, 35, 42), _steps(34, 43, 49)),
-    # The licence allows no derivatives: only aggregated metrics leave this machine.
+    # The licence lets nobody share what is made from the data: only aggregated metrics leave this machine.
     publication=Publication(licence="CC-BY-NC-ND-4.0", rows=False, weights=False),
     prepare=elliptic.prepare,
 )
