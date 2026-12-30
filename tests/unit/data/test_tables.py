@@ -35,12 +35,15 @@ def test_what_is_written_can_be_read_by_columns(folder: Path) -> None:
     assert tables.manifest(folder).sources == SOURCES
 
 
-def test_the_same_rows_give_the_same_files(folder: Path, tmp_path: Path) -> None:
-    # A release names its data by the SHA-256 of the manifest, so nothing in it may depend on the day.
-    again = pl.concat([TABLE[:1], TABLE[1:]], rechunk=False)
-    tables.write(tmp_path / "again", {"operations": again}, sources=SOURCES, counts={"operations": 3})
+def test_the_same_rows_give_the_same_files(tmp_path: Path) -> None:
+    # A release names its data by the SHA-256 of the manifest. Nothing in it may depend on the day, nor on
+    # the pieces that the table was made of.
+    whole = pl.DataFrame({"minute": range(1000)})
+    pieces = pl.concat([whole[:1], whole[1:]], rechunk=False)
+    for name, frame in (("one", whole), ("other", pieces)):
+        tables.write(tmp_path / name, {"operations": frame}, sources=SOURCES, counts={"operations": 1000})
     for name in ("manifest.json", "operations.parquet"):
-        assert (tmp_path / "again" / name).read_bytes() == (folder / name).read_bytes()
+        assert (tmp_path / "one" / name).read_bytes() == (tmp_path / "other" / name).read_bytes()
 
 
 def test_a_conversion_that_fails_changes_nothing(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:

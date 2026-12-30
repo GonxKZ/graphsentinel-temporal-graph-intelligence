@@ -294,6 +294,30 @@ def test_the_rates_come_only_from_the_first_four_days(prepare: Prepare) -> None:
     assert log.usd_cents.max() == 400_000_000
 
 
+def test_a_rate_is_what_all_the_exchanges_say_together(prepare: Prepare) -> None:
+    # A millionth of a bitcoin is worth more than a cent, and the rounding takes a fifth of it.
+    least = "2022/09/03 00:00,0010,A00000001,0020,B00000001,0.01,US Dollar,0.000001,Bitcoin,Wire,0"
+    bitcoin, *others = FEW.currencies
+    rounded = bitcoin.model_copy(update={"usd_cents": 1_000_001 / 800_001})
+    vocabulary = FEW.model_copy(update={"currencies": (rounded, *others)})
+    assert len(_load(prepare(replace(BY_HAND, operations=(*BY_HAND.operations, least)), vocabulary))) == 5
+
+
+@pytest.mark.parametrize(
+    "more",
+    [
+        {"payment_formats": ("Cash", "Cheque", "Wire")},
+        {"currencies": (*FEW.currencies, Currency(name="Yen", minor_units=100, usd_cents=1.0))},
+    ],
+    ids=["a payment format", "a currency"],
+)
+def test_a_catalogue_with_names_that_had_not_appeared_yet_is_refused(
+    more: dict[str, Any], prepare: Prepare
+) -> None:
+    with pytest.raises(DataError, match="of the first four days are"):
+        prepare(BY_HAND, FEW.model_copy(update=more))
+
+
 def test_a_currency_that_is_never_exchanged_for_dollars_has_no_price(prepare: Prepare) -> None:
     yen = Currency(name="Yen", minor_units=100, usd_cents=None)
     vocabulary = FEW.model_copy(update={"currencies": (*FEW.currencies, yen)})

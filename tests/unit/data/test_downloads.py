@@ -117,10 +117,17 @@ def test_a_redirect_is_followed_to_https(tmp_path: Path, serve: Serve) -> None:
     assert asked == [ADDRESS, there]
 
 
-@pytest.mark.parametrize("there", ["http://example.org/1", "ftp://example.org/1", "file:///etc/passwd"])
-def test_a_redirect_to_anything_else_is_refused(there: str, tmp_path: Path, serve: Serve) -> None:
+@pytest.mark.parametrize(
+    ("there", "told"),
+    [
+        ("http://nobody.invalid/1", "unknown url type: http"),
+        ("ftp://nobody.invalid/1", "unknown url type: ftp"),
+        ("file:///etc/passwd", "not allowed"),
+    ],
+)
+def test_a_redirect_to_anything_else_is_refused(there: str, told: str, tmp_path: Path, serve: Serve) -> None:
     serve({ADDRESS: (302, b"", {"Location": there})})
-    with pytest.raises(DataError, match=r"https://example\.org/classes\.csv cannot be downloaded"):
+    with pytest.raises(DataError, match=rf"classes\.csv cannot be downloaded: .*{told}"):
         obtain(FILE, tmp_path)
     assert _files(tmp_path) == []
 
