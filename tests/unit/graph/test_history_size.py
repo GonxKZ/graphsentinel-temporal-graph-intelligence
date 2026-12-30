@@ -46,16 +46,25 @@ def last_targets(log: EventLog, count: int) -> Ints:
     return np.arange(len(log) - count, len(log), dtype=np.int64)
 
 
-def test_a_twentieth_of_the_log_takes_a_twentieth_of_the_memory() -> None:
-    log = large_log(EVENTS // 20)
-    targets = last_targets(log, TARGETS // 20)
+def peak(log: EventLog, targets: Ints) -> int:
     tracemalloc.start()
     try:
         history_table(log, targets, HistoryColumns(), log.time[targets])
-        _, peak = tracemalloc.get_traced_memory()
+        return tracemalloc.get_traced_memory()[1]
     finally:
         tracemalloc.stop()
-    assert peak < (LIMIT - 5e8) / 20  # the interpreter and the log itself take the rest
+
+
+def test_a_twentieth_of_the_log_takes_a_twentieth_of_the_memory() -> None:
+    log = large_log(EVENTS // 20)
+    every = peak(log, last_targets(log, TARGETS // 20))
+    assert every < (LIMIT - 5e8) / 20  # the interpreter and the log itself take the rest
+
+
+def test_asking_about_a_few_accounts_does_not_pay_for_the_others() -> None:
+    log = large_log(EVENTS // 20)
+    few, every = (peak(log, last_targets(log, count)) for count in (20, TARGETS // 20))
+    assert few < every / 10
 
 
 MEASURE = """

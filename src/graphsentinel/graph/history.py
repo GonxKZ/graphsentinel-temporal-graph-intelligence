@@ -1,7 +1,7 @@
 """The history columns for many operations at once. Must agree with `HistoryColumns.row`, column by column."""
 
 from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Self
 
 import numpy as np
@@ -76,6 +76,7 @@ def history_table(log: EventLog, targets: Ints, columns: HistoryColumns, cut: In
         table[:, place] = own
     if not columns.history or not len(targets):
         return table
+    log, targets = _of_their_accounts(log, targets)
     origin = min(int(log.time[0]), int(cut.min()))
     minute, cut = log.time - origin, cut - origin
     span = max(int(minute[-1]), int(cut.max())) + max(columns.windows) + 2
@@ -101,6 +102,27 @@ def history_table(log: EventLog, targets: Ints, columns: HistoryColumns, cut: In
         table[:, place] = count - ((wait > 0) & (wait <= window))
         place += 1
     return table
+
+
+def _of_their_accounts(log: EventLog, targets: Ints) -> tuple[EventLog, Ints]:
+    """Leave out the events between accounts that nobody asks about, unless they are few."""
+    asked = np.zeros(log.accounts, dtype=np.bool_)
+    asked[log.payer[targets]] = asked[log.payee[targets]] = True
+    kept = np.flatnonzero(asked[log.payer] | asked[log.payee])
+    if len(kept) > len(log) // 2:  # the copy would cost more than it saves
+        return log, targets
+    short = replace(
+        log,
+        time=log.time[kept],
+        payer=log.payer[kept],
+        payee=log.payee[kept],
+        usd_cents=log.usd_cents[kept],
+        currency_paid=log.currency_paid[kept],
+        currency_received=log.currency_received[kept],
+        payment_format=log.payment_format[kept],
+        labels=log.labels.take(kept),
+    )
+    return short, np.searchsorted(kept, targets)
 
 
 def _past(
