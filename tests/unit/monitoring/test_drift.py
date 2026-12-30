@@ -13,7 +13,7 @@ from scipy.stats import chi2
 
 from graphsentinel.contracts.arrays import Ints, Mask
 from graphsentinel.contracts.monitoring import DriftReference
-from graphsentinel.monitoring.drift import Observed, compare, distance, reference
+from graphsentinel.monitoring.drift import Drift, Observed, compare, distance, reference
 
 HOURS_6, DAY = 360, 1440
 THRESHOLD = 0.5
@@ -57,6 +57,10 @@ REFERENCE = reference(SEEN, THRESHOLD)
 LATER = window(observed(1, start=10 * DAY, days=3), 10 * DAY + 600)
 
 
+def judged(six_hours: Observed, usual: DriftReference = REFERENCE) -> Drift:
+    return compare(usual, six_hours, THRESHOLD, minutes=HOURS_6)
+
+
 @settings(deadline=None)
 @given(st.integers(0, 2**32 - 1), st.integers(2, 20), st.integers(5, 400), st.data())
 def test_no_window_of_the_reference_itself_gives_an_alert(
@@ -75,7 +79,7 @@ def test_no_window_of_the_reference_itself_gives_an_alert(
     # Those at both ends of the range are the ones that a rounding could leave out.
     means = [float(one.probability.mean()) for one in windows]
     for place in (int(np.argmin(means)), int(np.argmax(means)), data.draw(st.integers(0, len(windows) - 1))):
-        assert compare(usual, windows[place], 0.1).alerts == ()
+        assert compare(usual, windows[place], 0.1, minutes=minutes).alerts == ()
 
 
 def test_the_range_of_a_measure_is_the_one_that_its_stretches_covered() -> None:
@@ -90,9 +94,9 @@ def test_the_range_of_a_measure_is_the_one_that_its_stretches_covered() -> None:
 
 @pytest.mark.parametrize("times", [2, 0.3])
 def test_a_score_that_moves_gives_an_alert_in_both_directions(times: float) -> None:
-    assert compare(REFERENCE, LATER, THRESHOLD).alerts == ()
+    assert judged(LATER).alerts == ()
     moved = replace(LATER, probability=np.minimum(LATER.probability * times, 1))
-    assert "score_mean" in compare(REFERENCE, moved, THRESHOLD).alerts
+    assert "score_mean" in judged(moved).alerts
 
 
 def test_more_alerts_than_ever_are_an_alert_even_if_the_mean_stays() -> None:
@@ -101,13 +105,13 @@ def test_more_alerts_than_ever_are_an_alert_even_if_the_mean_stays() -> None:
     more[order[-60:]] = THRESHOLD  # one in ten or so, right at the threshold
     more *= LATER.probability.mean() / more.mean()
     more[order[-60:]] = THRESHOLD
-    found = compare(REFERENCE, replace(LATER, probability=more), THRESHOLD)
+    found = judged(replace(LATER, probability=more))
     assert found.alerts == ("alert_rate",)
 
 
 def test_a_column_that_moves_is_shown_first_and_gives_no_alert() -> None:
     for name, values in (("amount", LATER.columns["amount"] + 4), ("events", LATER.columns["events"] * 3)):
-        found = compare(REFERENCE, replace(LATER, columns={**LATER.columns, name: values}), THRESHOLD)
+        found = judged(replace(LATER, columns={**LATER.columns, name: values}))
         assert found.alerts == ()
         assert found.columns[0].name == name
         assert found.columns[0].distance > found.columns[0].worst > 0
@@ -119,14 +123,14 @@ def test_a_column_that_moves_is_shown_first_and_gives_no_alert() -> None:
 def test_a_value_never_seen_and_a_value_that_is_missing_move_a_column() -> None:
     for values in (np.zeros(len(LATER.minute)), np.full(len(LATER.minute), np.nan)):
         columns = {**LATER.columns, "currency": values}
-        assert compare(REFERENCE, replace(LATER, columns=columns), THRESHOLD).columns[0].name == "currency"
+        assert judged(replace(LATER, columns=columns)).columns[0].name == "currency"
 
 
 @pytest.mark.parametrize("name", ["unknown", "late"])
 def test_the_quality_of_the_input_gives_an_alert_when_it_gets_worse(name: str) -> None:
     def with_part(part: float) -> tuple[str, ...]:
         some = np.arange(len(LATER.minute)) < part * len(LATER.minute)
-        return compare(REFERENCE, replace(LATER, **{name: some}), THRESHOLD).alerts
+        return judged(replace(LATER, **{name: some})).alerts
 
     assert with_part(0.05) == (f"{name}_rate",)
     # The reference came from a file, with nothing late and nothing unknown: a few cases are not a change.
@@ -177,24 +181,33 @@ def test_equal_shares_are_at_no_distance_whatever_the_number_of_cases() -> None:
 def test_a_number_is_the_same_in_a_table_of_32_bits_and_in_the_service() -> None:
     values = np.random.default_rng(0).choice([0.1, 0.2, 0.3], len(SEEN.minute))  # none is exact in binary
     usual = reference(replace(SEEN, columns={"rate": values.astype(np.float32)}), THRESHOLD)
-    found = compare(usual, replace(LATER, columns={"rate": values[: len(LATER.minute)]}), THRESHOLD)
+    found = judged(replace(LATER, columns={"rate": values[: len(LATER.minute)]}), usual)
     assert found.columns[0].distance < 0.05
 
 
 def test_a_reference_survives_being_written_and_read() -> None:
     again = DriftReference.model_validate_json(REFERENCE.model_dump_json())
     assert again == REFERENCE
-    assert compare(again, LATER, THRESHOLD) == compare(REFERENCE, LATER, THRESHOLD)
+    assert judged(LATER, again) == judged(LATER)
 
 
-def test_a_window_has_to_last_the_same_as_the_stretches() -> None:
-    with pytest.raises(ValueError, match="360 minutes"):
-        compare(REFERENCE, window(SEEN, 2 * DAY, HOURS_6 + 60), THRESHOLD)
+@pytest.mark.parametrize("minutes", [60, HOURS_6 - 1, HOURS_6 + 1])
+def test_a_window_has_to_last_the_same_as_the_stretches(minutes: int) -> None:
+    with pytest.raises(ValueError, match=f"lasts {minutes} minutes, and has to last 360"):
+        compare(REFERENCE, window(SEEN, 2 * DAY, minutes), THRESHOLD, minutes=minutes)
+
+
+def test_the_operations_have_to_fit_in_the_window() -> None:
+    two = taken(LATER, np.arange(2))
+    inside, outside = (replace(two, minute=np.array([5, 5 + last])) for last in (HOURS_6 - 1, HOURS_6))
+    assert judged(inside).operations == 2
+    with pytest.raises(ValueError, match="do not fit in 360 minutes"):
+        judged(outside)
 
 
 def test_nothing_can_be_said_of_a_window_without_operations() -> None:
     with pytest.raises(ValueError, match="no operations"):
-        compare(REFERENCE, window(SEEN, 0), THRESHOLD)
+        judged(window(SEEN, 0))
 
 
 @pytest.mark.parametrize(("days", "expected"), [(1, 0.305), (2, 0.12), (4, 0.05), (8, 0.025)])
@@ -208,7 +221,7 @@ def test_the_more_days_a_reference_has_the_fewer_alerts_it_gives_for_nothing(
         return Observed(minute, draw.beta(0.3, 3, count), never, never, {})
 
     pairs = [(reference(steady(seed, days), THRESHOLD), steady(1000 + seed, 1)) for seed in range(200)]
-    alerts = [bool(compare(usual, window(later, 0), THRESHOLD).alerts) for usual, later in pairs]
+    alerts = [bool(judged(window(later, 0), usual).alerts) for usual, later in pairs]
     assert np.mean(alerts) == pytest.approx(expected, abs=0.02)
 
 

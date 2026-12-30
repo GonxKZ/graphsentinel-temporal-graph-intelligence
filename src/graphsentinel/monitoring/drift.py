@@ -161,12 +161,18 @@ class Drift:
         return tuple(one.name for one in self.measures if one.alert)
 
 
-def compare(usual: DriftReference, window: Observed, threshold: float) -> Drift:
-    """Compare with the reference a window that lasts the same as its stretches."""
+def compare(usual: DriftReference, window: Observed, threshold: float, *, minutes: int) -> Drift:
+    """Compare with the reference a window of `minutes`, which has to last the same as its stretches.
+
+    A shorter one moves more by chance, and would give alerts for nothing. Its operations do not tell how
+    long it was, because it may start or end without any, so whoever cuts the window has to say it.
+    """
+    if minutes != usual.stretch_minutes:
+        raise ValueError(f"the window lasts {minutes} minutes, and has to last {usual.stretch_minutes}")
     if not len(window.minute):
         raise ValueError("there are no operations in the window")
-    if window.minute[-1] - window.minute[0] >= usual.stretch_minutes:
-        raise ValueError(f"the window lasts more than the {usual.stretch_minutes} minutes of the reference")
+    if window.minute[-1] - window.minute[0] >= minutes:
+        raise ValueError(f"the operations of the window do not fit in {minutes} minutes")
     values = {
         "score_mean": window.probability,
         "alert_rate": window.probability >= threshold,

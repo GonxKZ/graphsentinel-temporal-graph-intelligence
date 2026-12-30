@@ -150,7 +150,9 @@ La referencia sale de días que el modelo puntuó sin haber aprendido de ellos. 
 
 La de otro día sí puede, aunque nada haya cambiado, y tanto menos cuantos más días tenga la referencia. Con mil operaciones al día, `test_drift.py` da un aviso en falso el 30 % de las veces con un día de referencia, el 12 % con dos, el 5 % con cuatro y el 2,5 % con ocho.
 
-`compare` avisa cuando una ventana nueva se sale. De las operaciones desconocidas y tardías avisa solo si aumentan, y nunca por debajo del 1 %: una referencia hecha con un archivo no trae ninguna, y con un límite de cero avisaría la primera.
+`compare` avisa cuando una ventana nueva se sale. La ventana tiene que durar lo mismo que los tramos, porque una más corta se mueve más por azar: de las sacadas de los propios días de la referencia de `test_drift.py` se salen el 19,3 % si son de una hora, el 5,7 % si son de tres y ninguna si son de seis. Las operaciones no dicen cuánto dura la ventana, que puede empezar o acabar sin ninguna. Lo dice quien la recorta, y `compare` rechaza cualquier otra duración.
+
+De las operaciones desconocidas y tardías avisa solo si aumentan, y nunca por debajo del 1 %: una referencia hecha con un archivo no trae ninguna, y con un límite de cero avisaría la primera.
 
 Las columnas no avisan. Para cada una se compara el reparto de la ventana, *q*, con el de la referencia, *p*, en diez tramos con el mismo número de casos (o uno por valor si hay veinte valores o menos), más uno para los que faltan:
 
