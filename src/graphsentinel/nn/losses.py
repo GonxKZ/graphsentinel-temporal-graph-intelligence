@@ -4,10 +4,15 @@ A class that nobody knows is never read, not even to multiply it by zero.
 """
 
 import math
+from collections.abc import Callable
+from functools import partial
+from typing import Literal
 
 import torch
 from torch import Tensor
 from torch.nn import functional
+
+type LossName = Literal["cross_entropy", "root_weighted", "weighted", "focal"]
 
 
 def cross_entropy(
@@ -33,11 +38,23 @@ def focal(
     return (share * miss**gamma * surprise).mean()
 
 
-def illicit_weight(loss: str, illicit: Tensor) -> float:
+def class_loss(loss: LossName, illicit: Tensor) -> tuple[Callable[[Tensor, Tensor], Tensor], float]:
+    """Return the loss of that name, and what has to be added to the logits that are learnt with it."""
+    if loss == "focal":
+        return focal, 0.0
+    weight = illicit_weight(loss, illicit)
+    return partial(cross_entropy, weight=weight), correction(weight)
+
+
+def illicit_weight(loss: LossName, illicit: Tensor) -> float:
     """Return w for the loss of that name, from how many licit targets there are for each illicit one."""
+    if loss not in ("root_weighted", "weighted"):
+        return 1.0
     guilty = int(illicit.sum())
+    if not 0 < guilty < len(illicit):
+        raise ValueError("a weight needs targets of the two classes")
     ratio = (len(illicit) - guilty) / guilty
-    return {"root_weighted": math.sqrt(ratio), "weighted": ratio}.get(loss, 1.0)
+    return math.sqrt(ratio) if loss == "root_weighted" else ratio
 
 
 def correction(weight: float) -> float:

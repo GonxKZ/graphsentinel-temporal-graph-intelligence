@@ -3,7 +3,7 @@
 import math
 import os
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
@@ -11,6 +11,7 @@ import torch
 from pydantic import Field
 from torch import Tensor, nn
 
+from graphsentinel.contracts.detectors import FitReport
 from graphsentinel.contracts.timing import Strict
 
 
@@ -22,6 +23,8 @@ class Recipe(Strict):
     weight_decay: float = Field(ge=0)
     clip: float = Field(default=1.0, gt=0)
     schedule: Literal["constant", "one_cycle"] = "constant"
+    optimizer: Literal["adamw"] = "adamw"  # there is no other, and the record of a run has to say it
+    precision: Literal["float32"] = "float32"
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,6 +97,21 @@ def train[B](
     network.eval()
     peak = torch.cuda.max_memory_allocated() / 2**20 if on_gpu else None
     return Progress(tuple(losses), time.perf_counter() - started, peak)
+
+
+def report(
+    network: nn.Module, stages: Sequence[Progress], started: float, diagnostics: Mapping[str, float]
+) -> FitReport:
+    """Sum up a training of one or more stages. Its losses are the ones of the last."""
+    memory = [stage.peak_memory_mb for stage in stages if stage.peak_memory_mb is not None]
+    return FitReport(
+        epochs=len(stages[-1].losses),
+        losses=stages[-1].losses,
+        parameters=sum(one.numel() for one in network.parameters() if one.requires_grad),
+        seconds=time.perf_counter() - started,
+        peak_memory_mb=max(memory, default=None),
+        diagnostics=diagnostics,
+    )
 
 
 def _one_cycle(step: int, steps: int) -> tuple[float, float]:

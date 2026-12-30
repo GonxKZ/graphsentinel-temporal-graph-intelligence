@@ -7,7 +7,7 @@ import pytest
 import torch
 from torch import Tensor
 
-from graphsentinel.nn.losses import correction, cross_entropy, focal, illicit_weight
+from graphsentinel.nn.losses import LossName, correction, cross_entropy, focal, illicit_weight
 
 type Loss = Callable[[Tensor, Tensor, Tensor | None], Tensor]
 LOSSES: dict[str, Loss] = {
@@ -56,18 +56,26 @@ def test_a_very_sure_network_still_gets_a_gradient_that_is_a_number(name: str) -
 
 
 @pytest.mark.parametrize(("name", "expected"), [("root_weighted", 3.0), ("weighted", 9.0)])
-def test_the_weight_comes_from_the_balance_of_the_classes(name: str, expected: float) -> None:
+def test_the_weight_comes_from_the_balance_of_the_classes(name: LossName, expected: float) -> None:
     illicit = torch.tensor([True] * 10 + [False] * 90)
     assert illicit_weight(name, illicit) == pytest.approx(expected)
 
 
 @pytest.mark.parametrize("name", ["cross_entropy", "focal"])
-def test_the_other_losses_need_no_correction(name: str) -> None:
+def test_the_other_losses_need_no_correction(name: LossName) -> None:
     assert correction(illicit_weight(name, torch.tensor([True, False, False]))) == 0
 
 
+@pytest.mark.parametrize("illicit", [False, True])
+def test_only_a_weight_needs_the_two_classes(illicit: bool) -> None:
+    one_class = torch.full((4,), illicit)
+    assert illicit_weight("cross_entropy", one_class) == 1
+    with pytest.raises(ValueError, match="two classes"):
+        illicit_weight("weighted", one_class)
+
+
 @pytest.mark.parametrize("name", ["root_weighted", "weighted"])
-def test_the_correction_gives_back_the_logits_of_the_loss_without_weights(name: str) -> None:
+def test_the_correction_gives_back_the_logits_of_the_loss_without_weights(name: LossName) -> None:
     """Three groups that no column tells apart: the best logit of each is the one of its proportion."""
     sizes, guilty = torch.tensor([50, 200, 1000]), torch.tensor([25, 10, 5])
     group = torch.arange(3).repeat_interleave(sizes)

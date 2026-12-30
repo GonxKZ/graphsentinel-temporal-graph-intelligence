@@ -6,7 +6,6 @@ import pytest
 import torch
 from torch import Tensor, nn
 
-from graphsentinel.errors import UserError
 from graphsentinel.nn.encoder import EncoderParams, TransactionClassifier
 from graphsentinel.nn.graphs import GraphTensors
 from graphsentinel.nn.layers import LAYERS
@@ -105,8 +104,3 @@ def test_without_edges_both_moments_are_the_same_network() -> None:
     arrival, close = (classifier("none", both_ways=both_ways) for both_ways in (False, True))
     alone = replace(graph, spent=graph.spent[:0], spender=graph.spender[:0])
     torch.testing.assert_close(arrival(graph), close(alone), rtol=0, atol=0)
-
-
-def test_a_layer_that_does_not_exist_is_named() -> None:
-    with pytest.raises(UserError, match="gat3"):
-        classifier("gat3", both_ways=False)

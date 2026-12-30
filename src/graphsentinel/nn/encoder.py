@@ -1,20 +1,44 @@
 """The block that every layer shares, so that two networks only differ in the layer that is compared."""
 
-from pydantic import Field
+from typing import Annotated, Any
+
+from pydantic import AfterValidator, Field
 from torch import Tensor, nn
 from torch.nn import functional
 
+from graphsentinel.components import Family
 from graphsentinel.contracts.timing import Strict
-from graphsentinel.nn.graphs import Encoder, GraphTensors
+from graphsentinel.nn.graphs import ELLIPTIC_ABOUT_SPENT, Encoder, GraphTensors
 from graphsentinel.nn.layers import LAYERS
+from graphsentinel.nn.training import Recipe
+
+
+def one_of(family: Family[Any]) -> AfterValidator:
+    """Check a name when its file is read, and not when its turn comes, perhaps hours later."""
+
+    def check(name: str) -> str:
+        if name not in family.names():
+            raise ValueError(f"{name!r} is not one of {', '.join(family.names())}")
+        return name
+
+    return AfterValidator(check)
 
 
 class EncoderParams(Strict):
-    layer: str = "sage"  # any module of `nn.layers`
+    layer: Annotated[str, one_of(LAYERS)] = "sage"
     layers: int = Field(default=2, ge=1)
     hidden: int = Field(default=128, ge=4, multiple_of=4)  # the layers with attention split it in four heads
     dropout: float = Field(default=0.5, ge=0, lt=1)
     residual: bool = True
+
+
+class GraphRecipe(EncoderParams, Recipe):
+    """The one recipe of every graph network: a table that compares layers must not compare recipes."""
+
+    epochs: int = Field(default=200, ge=1)
+    learning_rate: float = Field(default=3e-3, gt=0)
+    weight_decay: float = Field(default=5e-4, ge=0)
+    about_spent: tuple[str, ...] = ELLIPTIC_ABOUT_SPENT  # columns that no task without classes may read
 
 
 class TransactionEncoder(Encoder):
