@@ -1,6 +1,7 @@
 """Scores the operations that arrive, explains the answers and works out the risk around them."""
 
 import sqlite3
+import threading
 import time
 from collections import deque
 from collections.abc import Callable, Mapping, Sequence
@@ -104,6 +105,7 @@ class Analyst:
         clock: Callable[[], int] = microseconds_now,
     ) -> None:
         self.store, self.now, self._audit_key = store, clock, audit_key
+        self._explaining = threading.Lock()
         self._models = {Moment.ARRIVAL: arrival} | ({} if close is None else {Moment.CLOSE: close})
         for moment, model in self._models.items():
             told = model.manifest
@@ -173,21 +175,30 @@ class Analyst:
         It looks at what the analysis saw, so it is the same whenever it is made. There is none when the
         model of the analysis is not loaded any more, or when it fails.
         """
+        if kept := self._explained(analysis):
+            return kept
+        # Each one holds a connection for long. One at a time, the others are left for whoever reads.
+        with self._explaining:
+            return self._explained(analysis) or self._work_out(operation, analysis)
+
+    def _explained(self, analysis: StoredAnalysis) -> Explanation | None:
         with self.store.reading() as connection:
-            if kept := explanation(connection, analysis.analysis_id):
-                return kept
-            versions = {model.manifest.model_version: model for model in self._models.values()}
-            if analysis.model_version not in versions:
-                return None
-            model = versions[analysis.model_version]
-            vocabulary = model.manifest.vocabulary
-            view = _view(connection, vocabulary, operation, analysis.cut, analysis.graph_seq)
-            try:
+            return explanation(connection, analysis.analysis_id)
+
+    def _work_out(self, operation: StoredOperation, analysis: StoredAnalysis) -> Explanation | None:
+        versions = {model.manifest.model_version: model for model in self._models.values()}
+        if analysis.model_version not in versions:
+            return None
+        model = versions[analysis.model_version]
+        vocabulary = model.manifest.vocabulary
+        try:
+            with self.store.reading() as connection:
+                view = _view(connection, vocabulary, operation, analysis.cut, analysis.graph_seq)
                 found = explain(model, operation.coded(vocabulary), view)
-            except Exception as error:
-                told = {"model": analysis.model_version, **failure(error)}
-                LOGGER.error("an explanation has failed", extra={"fields": told})
-                return None
+        except Exception as error:
+            told = {"model": analysis.model_version, **failure(error)}
+            LOGGER.error("an explanation has failed", extra={"fields": told})
+            return None
         with self.store.writing() as connection:
             save_explanation(connection, analysis.analysis_id, found, self.now())
         return found

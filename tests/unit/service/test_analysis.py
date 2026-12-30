@@ -1,13 +1,17 @@
 """What happens to an operation from the moment it arrives, and what is said of it and of its accounts."""
 
 import logging
+import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
 
+from graphsentinel.contracts.explanations import Explanation
 from graphsentinel.contracts.history import Activity, Direction
 from graphsentinel.contracts.signals import RiskSettings, ScoredEvents
 from graphsentinel.contracts.timing import Moment, Timing
@@ -18,9 +22,9 @@ from graphsentinel.service.problems import Problem
 from graphsentinel.signals.risk import account_risk, relation_risk
 from graphsentinel.store.operations import MINUTE, Context, analyses, explanation, find, instant, last_seq
 from graphsentinel.store.reviews import Decision, Source, Verdict, case_of, decide
-from graphsentinel.store.schema import Store, StoreError
+from graphsentinel.store.schema import READERS, Store, StoreError
 from tests.unit.service.serving import KEY, Clock, Toy, policy, sent, toy
-from tests.unit.store.samples import NOW, VOCABULARY, account
+from tests.unit.store.samples import NOW, VOCABULARY
 
 START = NOW // MINUTE  # the minute from which the operations of these tests are counted
 SETTINGS = RiskSettings(group_threshold=0.3)
@@ -349,6 +353,29 @@ def test_an_explanation_is_worked_out_once_and_looks_at_what_was_seen(
         assert explanation(connection, answer.analysis.analysis_id) == found
 
 
+def test_explanations_are_worked_out_one_at_a_time_and_once(
+    analyst: Analyst, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Each one holds a connection for as long as it lasts, and everybody who reads shares a few."""
+    answers = [analyst.receive(sent(0.2, f"t-{one}", 2 * one, 2 * one + 1)) for one in range(READERS)]
+    right, inside, most, made = analysis.explain, 0, 0, 0
+
+    def slow(*asked: Any) -> Explanation:
+        nonlocal inside, most, made
+        inside, made = inside + 1, made + 1
+        most = max(most, inside)
+        time.sleep(0.05)
+        inside -= 1
+        return right(*asked)
+
+    monkeypatch.setattr(analysis, "explain", slow)
+    with ThreadPoolExecutor(2 * READERS) as pool:
+        found = list(pool.map(lambda one: analyst.explain(one.operation, one.analysis), answers * 2))
+    assert found[:READERS] == found[READERS:]
+    assert None not in found
+    assert (most, made) == (1, READERS)
+
+
 def test_there_is_no_explanation_without_its_model(
     analyst: Analyst, model: Toy, store: Store, clock: Clock, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -368,7 +395,6 @@ def test_an_account_tells_its_activity_its_risk_and_its_partners(analyst: Analys
     analyst.receive(sent(0.2, "t-2", payer=1, payee=3, minute=0))
     analyst.receive(sent(0.2, "t-3", payer=2, payee=1, minute=5))
     clock.now = NOW + 5 * MINUTE + 1  # the operation of this minute counts
-    one = account(1)
     found = analyst.account(11, "A-1", None)
     assert found.cut == START + 6
     assert found.activity == {
@@ -385,7 +411,6 @@ def test_an_account_tells_its_activity_its_risk_and_its_partners(analyst: Analys
     earlier = analyst.account(11, "A-1", instant(NOW - MINUTE))
     assert earlier.cut == START
     assert (earlier.risk.events, len(earlier.partners)) == (1, 1)
-    assert one["number"] == "A-1"
     assert refused(lambda: analyst.account(11, "A-2", None))[0] == 404
 
 

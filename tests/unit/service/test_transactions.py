@@ -1,14 +1,13 @@
 """The routes of the operations, asked over HTTP."""
 
 import time
-from pathlib import Path
 
 import pytest
 
 from graphsentinel.contracts.timing import Moment, Timing
 from graphsentinel.store.operations import MINUTE, explanation, instant
 from graphsentinel.store.schema import Store
-from tests.unit.service.serving import Service, Toy, body, policy, serving, toy
+from tests.unit.service.serving import Service, body, serving, toy
 from tests.unit.store.samples import NOW
 
 
@@ -155,10 +154,9 @@ def test_only_the_last_operations_are_told(service: Service) -> None:
     }
 
 
-def test_the_explanation_of_an_alert_is_ready_before_anybody_asks(store: Store, tmp_path: Path) -> None:
-    model = toy(policy=policy(blind=0))
+def test_the_explanation_of_an_alert_is_ready_before_anybody_asks(store: Store) -> None:
+    model = toy()
     with serving(store, model) as service:
-        assert store.path == tmp_path / "store.sqlite3"
         quiet = service.send(body(0.3))["analysis_id"]
         alert = service.send(body(0.6, "t-2", minute=5))["analysis_id"]
         limit = time.monotonic() + 60
@@ -166,17 +164,11 @@ def test_the_explanation_of_an_alert_is_ready_before_anybody_asks(store: Store, 
             assert time.monotonic() < limit, "nobody has explained the alert"
             time.sleep(0.01)
         assert not _explained(store, quiet)
-        asked = _asked(model, lambda: service.read("reader", "/v1/transactions/t-2"))
-        assert asked == 0
+        asked = model.asked
+        service.read("reader", "/v1/transactions/t-2")
+        assert model.asked == asked
 
 
 def _explained(store: Store, analysis_id: int) -> bool:
     with store.reading() as connection:
         return explanation(connection, analysis_id) is not None
-
-
-def _asked(model: Toy, action: object) -> int:
-    before = model.asked
-    assert callable(action)
-    action()
-    return model.asked - before

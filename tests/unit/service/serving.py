@@ -63,9 +63,8 @@ class Toy:
     manifest: ReleaseManifest
     fails: bool = False
     asked: int = 0  # how many times
-    capricious: dict[int, float] = field(
-        default_factory=dict[int, float]
-    )  # by the cents, what it says without a reason
+    # What it says without a reason, by the cents of the operation.
+    capricious: dict[int, float] = field(default_factory=dict[int, float])
 
     def assess(self, operation: Operation, view: HistoryView) -> Assessment:
         self.asked += 1
