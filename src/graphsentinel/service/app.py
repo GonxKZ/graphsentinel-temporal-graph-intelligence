@@ -170,6 +170,6 @@ def _write_down(scope: Scope, number: str, status: int, seconds: float) -> None:
         "status": status,
         "milliseconds": round(seconds * 1000, 1),
         "token": state.get("token"),
-        "operation": state.get("operation"),  # its order of arrival, when somebody sends one
+        "operation": state.get("operation"),  # its order of arrival, when somebody has it analysed
     }
     LOGGER.log(logging.ERROR if status >= 500 else logging.INFO, "request", extra={"fields": fields})

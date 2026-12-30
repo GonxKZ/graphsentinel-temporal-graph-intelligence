@@ -6,7 +6,7 @@ from fastapi import APIRouter, Query, Request, Response
 
 from graphsentinel.contracts.timing import Moment, Strict
 from graphsentinel.service import cases
-from graphsentinel.service.analysis import Running
+from graphsentinel.service.analysis import Answer, Running
 from graphsentinel.service.problems import problems
 from graphsentinel.service.security import Reader, Sender
 from graphsentinel.store.operations import EXACT, Instant, Name, RawOperation
@@ -36,10 +36,7 @@ def receive(
     Sending it again returns the first analysis. If the model fails, the operation is kept, this answers
     503 and sending it again analyses it as it would have been then.
     """
-    answer = analyst.receive(raw)
-    request.state.operation = answer.operation.seq  # for the log: which operations each token has sent
-    response.status_code = 201 if answer.new else 200
-    return cases.answered(answer)
+    return _answer(analyst.receive(raw), request, response)
 
 
 @router.get("/v1/transactions/{tx_id}", responses=problems(401, 403, 404, 422))
@@ -69,12 +66,16 @@ def context(
     },
 )
 def analyse(
-    tx_id: Name, asked: Asked, _: Sender, analyst: Running, response: Response
+    tx_id: Name, asked: Asked, _: Sender, analyst: Running, request: Request, response: Response
 ) -> cases.ShownAnalysis:
     """Analyse an operation again with everything that has arrived until now.
 
     If nobody had analysed it, it is analysed first as when it arrived.
     """
-    answer = analyst.again(tx_id, asked.moment)
+    return _answer(analyst.again(tx_id, asked.moment), request, response)
+
+
+def _answer(answer: Answer, request: Request, response: Response) -> cases.ShownAnalysis:
+    request.state.operation = answer.operation.seq  # for the log: the store does not say who has asked
     response.status_code = 201 if answer.new else 200
     return cases.answered(answer)

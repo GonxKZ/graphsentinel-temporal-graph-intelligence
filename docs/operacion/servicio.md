@@ -194,7 +194,7 @@ Sin `--archive`, el servicio no podría abrirla: seguiría siendo de tu usuario.
 
 ### Registro
 
-Escribe una línea de JSON por petición, con la ruta, el código, los milisegundos, el nombre del token y el número de llegada de la operación. Nunca una cuenta, un importe ni un token. Docker lo guarda [sin límite de tamaño](https://docs.docker.com/engine/logging/drivers/json-file/) y lo pierde al borrar el contenedor, también con `--force-recreate`. Si vas a necesitar saber qué envió cada token, mándalo a otro sitio.
+Escribe una línea de JSON por petición, con la ruta, el código, los milisegundos y el nombre del token. Las que envían una operación o piden otro análisis llevan también su número de llegada, aunque el modelo falle. Nunca una cuenta, un importe ni un token. Docker lo guarda [sin límite de tamaño](https://docs.docker.com/engine/logging/drivers/json-file/) y lo pierde al borrar el contenedor, también con `--force-recreate`. Si vas a necesitar saber qué envió cada token, mándalo a otro sitio.
 
 ### Espacio
 

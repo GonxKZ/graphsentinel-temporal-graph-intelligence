@@ -14,16 +14,25 @@ MEDIA_TYPE: Final = "application/problem+json"
 
 
 class Problem(HTTPException):
-    """An error whose detail helps to put it right. The members are for programs."""
+    """An error whose detail helps to put it right. The members are for programs.
+
+    `operation` is the order of arrival of the one that it is about. Only the log tells it.
+    """
 
     def __init__(
-        self, status: int, detail: str, headers: Mapping[str, str] | None = None, **members: object
+        self,
+        status: int,
+        detail: str,
+        headers: Mapping[str, str] | None = None,
+        *,
+        operation: int | None = None,
+        **members: object,
     ) -> None:
         super().__init__(status, detail, headers)
-        self.members = members
+        self.operation, self.members = operation, members
 
 
-async def tell(_: Request, error: Exception) -> Response:
+async def tell(request: Request, error: Exception) -> Response:
     """Answer with an error, ours or of the framework, always with the same shape."""
     if isinstance(error, RequestValidationError):
         # What was received is not repeated. It can hold what does not fit in JSON, like NaN.
@@ -31,6 +40,8 @@ async def tell(_: Request, error: Exception) -> Response:
         error = Problem(422, "The request is not as the service expects it.", errors=wrong)
     if not isinstance(error, HTTPException):
         raise error
+    if isinstance(error, Problem) and error.operation is not None:
+        request.state.operation = error.operation
     content = {
         "title": HTTPStatus(error.status_code).phrase,
         "status": error.status_code,

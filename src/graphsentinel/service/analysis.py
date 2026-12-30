@@ -136,7 +136,7 @@ class Analyst:
             elif before := analyses(connection, kept.seq):
                 return Answer(kept, before[0], new=False, opened=False)
             answer = self._analyse(connection, kept, Moment.ARRIVAL, kept.seq)
-        return self._given([answer])
+        return self._given(kept, [answer])
 
     def again(self, tx_id: str, moment: Moment) -> Answer:
         """Analyse an operation with everything that has arrived, unless that has nothing new to say.
@@ -147,16 +147,17 @@ class Analyst:
         with self.store.writing() as connection:
             operation = existing(connection, tx_id)
             if moment not in self._models:
-                raise Problem(409, "There is no model that scores at close.")
+                raise Problem(409, "There is no model that scores at close.", operation=operation.seq)
             ready = _cut(self._models[moment], operation) * MINUTE
             if self.now() < ready:
-                raise Problem(409, f"That analysis has to wait until {instant(ready).isoformat()}.")
+                detail = f"That analysis has to wait until {instant(ready).isoformat()}."
+                raise Problem(409, detail, operation=operation.seq)
             made = list[Answer | None]()
             if not analyses(connection, operation.seq):
                 made.append(self._analyse(connection, operation, Moment.ARRIVAL, operation.seq))
             if None not in made:
                 made.append(self._analyse(connection, operation, moment, last_seq(connection)))
-        return self._given(made)
+        return self._given(operation, made)
 
     def _analyse(
         self, connection: sqlite3.Connection, operation: StoredOperation, moment: Moment, graph_seq: int
@@ -184,7 +185,7 @@ class Analyst:
         open_case(connection, analysis, due, policy.version, self.now())
         return Answer(operation, analysis, new=True, opened=True)
 
-    def _given(self, made: Sequence[Answer | None]) -> Answer:
+    def _given(self, operation: StoredOperation, made: Sequence[Answer | None]) -> Answer:
         """Give the last analysis, out of the transaction that keeps them. None: its model has failed."""
         done = [one for one in made if one is not None]
         for one in done:
@@ -192,7 +193,7 @@ class Analyst:
                 self._later(one.operation, one.analysis, somebody_waits=False)
         if len(done) < len(made):
             detail = "The model has failed. The operation is kept: send this again."
-            raise Problem(503, detail, {"Retry-After": "5"})
+            raise Problem(503, detail, {"Retry-After": "5"}, operation=operation.seq)
         return replace(done[-1], new=any(one.new for one in done), opened=any(one.opened for one in done))
 
     def explain(self, operation: StoredOperation, analysis: StoredAnalysis) -> Future[Explanation | None]:

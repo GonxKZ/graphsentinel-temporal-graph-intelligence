@@ -5,6 +5,7 @@ import logging
 import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -53,6 +54,12 @@ def folder(tmp_path: Path, release: Path) -> Path:
         (tmp_path / f"{name}.key").write_text("ab" * 32)
     (tmp_path / "service.toml").write_text(CONFIG.format(folder=tmp_path))
     return tmp_path
+
+
+def written(caplog: pytest.LogCaptureFixture, message: str) -> list[dict[str, Any]]:
+    """Return the lines of the log with that message, as the process writes them."""
+    lines = (json.loads(JsonLines().format(record)) for record in caplog.records)
+    return [line for line in lines if line["message"] == message]
 
 
 def settings(folder: Path, old: str = "", new: str = "") -> ServiceSettings:
@@ -218,6 +225,31 @@ def test_the_log_says_who_asked_for_what_and_nothing_of_what_was_told(
     assert all(one["milliseconds"] > 0 and one["level"] == "info" for one in lines)
     for secret in ("A-1", "A-2", "t-1", "98765", "house", "token-of", "k-987", "22:13:30"):
         assert secret not in "\n".join(written)
+
+
+def test_the_log_has_the_number_of_what_was_kept_and_of_what_was_analysed_again(
+    store: Store, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The store does not say who sent each operation, nor who asked for another analysis of it."""
+    caplog.set_level(logging.INFO)
+    model = toy()
+    with serving(store, model) as service:
+        service.send(body(0.2))
+        model.fails = True
+        service.ask("sender", "POST", "/v1/transactions", json=body(0.2, "t-2"))
+        model.fails = False
+        for name, moment in (("t-2", "arrival"), ("t-1", "arrival"), ("t-1", "close"), ("t-9", "arrival")):
+            service.ask("sender", "POST", f"/v1/transactions/{name}/analyses", json={"moment": moment})
+        service.ask("sender", "POST", "/v1/transactions", json=body(0.3))  # it has the identifier of another
+    assert [(one["status"], one["operation"]) for one in written(caplog, "request")] == [
+        (201, 1),
+        (503, 2),
+        (201, 2),
+        (200, 1),
+        (409, 1),
+        (404, None),
+        (409, None),
+    ]
 
 
 def test_a_store_that_does_not_answer_is_not_ready(service: Service) -> None:
