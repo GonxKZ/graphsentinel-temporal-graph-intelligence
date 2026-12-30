@@ -2,7 +2,31 @@
 
 import pytest
 
-from graphsentinel.data import ibm
+from graphsentinel.data import elliptic, ibm
+from graphsentinel.data.catalogue import Scale
+
+
+def test_the_columns_of_elliptic_are_split_as_its_card_says() -> None:
+    columns = elliptic.catalogue().columns
+    assert list(columns) == [f"f{i}" for i in range(2, 167)]
+    later = [name for name, column in columns.items() if column.available == "retrospective"]
+    assert later == [f"f{i}" for i in (*range(23, 95), *range(131, 167))]
+    # 51 columns; those of the blocks are known on arrival, and still they are a date.
+    given = [name for name, column in columns.items() if column.available == "arrival" and column.by_default]
+    assert given == [f"f{i}" for i in (*range(2, 23), *range(95, 101), *range(107, 131))]
+
+
+def test_what_nobody_has_identified_is_not_given_a_meaning() -> None:
+    columns = elliptic.catalogue().columns
+    unknown = [name for name, column in columns.items() if column.meaning is None]
+    assert unknown == [f"f{i}" for i in (4, 8, 16, *range(113, 119), *range(149, 155))]
+
+
+def test_the_twelve_columns_with_a_known_scale_give_back_their_unit() -> None:
+    columns = elliptic.catalogue().columns
+    scales = {name: column.original for name, column in columns.items() if column.original is not None}
+    assert list(scales) == [f"f{i}" for i in (2, 3, 5, 6, 7, 9, 10, 12, 15, 17, 18, 20)]
+    assert Scale(unit="BTC", mean=3, deviation=2).value(0.5) == 4
 
 
 def test_the_rates_are_the_round_ones_of_the_simulator() -> None:

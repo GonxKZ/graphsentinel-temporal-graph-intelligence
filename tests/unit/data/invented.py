@@ -1,22 +1,26 @@
 """Original files that nobody published: the format of the real ones, and not one of their rows."""
 
+import io
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
 from typing import Final, Self
+from zipfile import ZIP_DEFLATED, ZipFile
 
 import numpy as np
 
 from graphsentinel.contracts.events import Vocabulary
-from graphsentinel.data import ibm
+from graphsentinel.contracts.transactions import TransactionGraph
+from graphsentinel.data import elliptic, ibm
 from graphsentinel.data.downloads import RemoteFile
 
 HEADER: Final = (
     "Timestamp,From Bank,Account,To Bank,Account,Amount Received,Receiving Currency,"
     "Amount Paid,Payment Currency,Payment Format,Is Laundering"
 )
+FIRST_NAME: Final = 1_000_000  # identifier of the first transaction that `coins` writes
 
 
 def _place(downloads: Path, contents: Mapping[str, bytes]) -> list[RemoteFile]:
@@ -125,3 +129,55 @@ def bank(seed: int, vocabulary: Vocabulary, *, operations: int = 1500) -> Bank:
         f"Bank {one},{one},{number},{i // 2:09X},Person {i // 2}" for i, (one, number) in enumerate(accounts)
     ]
     return Bank([*crimes, *everyday], holders, attempts)  # in the original files, the crimes also come first
+
+
+@dataclass(frozen=True)
+class Coins:
+    """The three files of Elliptic, line by line. Each one comes alone inside its archive."""
+
+    transactions: Sequence[str]
+    classes: Sequence[str]
+    edges: Sequence[str]
+
+    def publish(self, downloads: Path) -> elliptic.Catalogue:
+        """Leave the files among the downloads and return a catalogue that describes them."""
+        lines = {
+            "features": self.transactions,
+            "classes": ("txId,class", *self.classes),
+            "edgelist": ("txId1,txId2", *self.edges),
+        }
+        contents: dict[str, bytes] = {}
+        for name, text in lines.items():
+            content = io.BytesIO()
+            with ZipFile(content, "w", ZIP_DEFLATED) as archive:
+                archive.writestr(f"{name}.csv", _text(text))
+            contents[f"coins/{name}.csv.zip"] = content.getvalue()
+        columns, classes, edges = _place(downloads, contents)
+        return elliptic.Catalogue(
+            files=elliptic.Files(columns=columns, classes=classes, edges=edges),
+            columns=elliptic.catalogue().columns,
+        )
+
+    def shuffled(self, seed: int) -> Self:
+        rng = np.random.default_rng(seed)
+        parts = (_shuffled(lines, rng) for lines in (self.transactions, self.classes, self.edges))
+        return type(self)(*parts)
+
+
+def coins(graph: TransactionGraph) -> Coins:
+    """Write a graph with 165 columns as Elliptic wrote its own, with the known crimes first."""
+    said = np.full(len(graph), "unknown")
+    known, illicit = graph.labels.select(np.arange(len(graph)))
+    said[known] = np.where(illicit, "1", "2")
+    order = [int(place) for place in np.argsort(said != "1", kind="stable")]
+    return Coins(
+        transactions=[
+            ",".join([str(FIRST_NAME + i), str(graph.time[i]), *(str(value) for value in graph.columns[i])])
+            for i in order
+        ],
+        classes=[f"{FIRST_NAME + i},{said[i]}" for i in order],
+        edges=[
+            f"{FIRST_NAME + int(spent)},{FIRST_NAME + int(spender)}"
+            for spent, spender in zip(graph.spent, graph.spender, strict=True)
+        ],
+    )
