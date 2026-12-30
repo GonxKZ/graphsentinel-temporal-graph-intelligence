@@ -6,6 +6,7 @@ import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -178,8 +179,11 @@ def test_an_operation_waits_for_a_model_that_fails(
         healthy.receive(one)
 
     model.fails = True
-    for _ in range(2):
-        status, detail = refused(lambda: analyst.receive(failing))
+    attempts = [partial(analyst.receive, failing)] * 2
+    if asked:  # the model at close works, and even so its analysis cannot be the first one
+        attempts.append(partial(analyst.again, "t-3", asked))
+    for attempt in attempts:
+        status, detail = refused(attempt)
         assert (status, "kept" in detail) == (503, True)
     model.fails = False
     for one in after:
@@ -199,7 +203,7 @@ def test_an_operation_waits_for_a_model_that_fails(
     assert told(analyst.receive(last)) == told(healthy.receive(last))
 
     lines = [JsonLines().format(record) for record in caplog.records]
-    assert len(lines) == 2
+    assert len(lines) == len(attempts)
     assert all('"error": "MemoryError"' in line and "serving.py" in line for line in lines)
     assert "no room" not in "".join(lines)  # what the model says can repeat what somebody sent
 
