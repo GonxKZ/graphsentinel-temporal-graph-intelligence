@@ -25,7 +25,7 @@ PyTorch Geometric (PyG) trae un muestreador por tiempo, que por dentro usa `pyg-
 
 ## Consecuencias
 
-- Ni entrenar ni servir necesitan una biblioteca compilada aparte. El código vale para la CPU y para la GPU, porque solo usa operaciones de PyTorch, pero las pruebas solo lo ejecutan en la CPU.
+- Ni entrenar ni servir necesitan una biblioteca compilada aparte. El código solo usa operaciones de PyTorch y da los mismos árboles en la GPU. Eso se comprueba a mano, con `pytest -m gpu`: el CI no tiene tarjeta.
 - La exactitud es cosa nuestra. La vigilan los grafos pequeños que inventa Hypothesis, la comparación con `pyg-lib` y la selección a mano donde hay empates.
 - El índice entero vive en la memoria del dispositivo: cinco valores por cada extremo de una operación y tres más por operación.
 - Solo sabe de un tipo de nodo, las cuentas. Un grafo con varios tipos necesitaría otra cosa.

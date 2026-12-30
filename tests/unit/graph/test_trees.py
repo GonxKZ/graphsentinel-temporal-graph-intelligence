@@ -1,6 +1,7 @@
 """The neighbourhood that a network reads: the same from the index as from the stored history."""
 
 from dataclasses import fields, replace
+from typing import Any
 
 import numpy as np
 import pytest
@@ -203,3 +204,29 @@ def test_the_largest_draw_never_reaches_what_is_not_visible(monkeypatch: pytest.
     monkeypatch.setattr(torch, "rand", almost_one)
     tree = TemporalIndex(log).tree(account, cut, (10,), "uniform")
     assert (tree.age > 0).all()
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("pick", ["latest", "uniform"])
+def test_the_graphics_card_gives_the_same_trees(pick: Pick, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Each device draws numbers of its own, so here both take those of the processor."""
+    rand = torch.rand
+
+    def drawn_by_the_processor(*size: int, device: torch.device, **others: Any) -> torch.Tensor:
+        return rand(*size, **others).to(device)
+
+    monkeypatch.setattr(torch, "rand", drawn_by_the_processor)
+    log, targets = tangled_log(4), some_targets(tangled_log(4), 0, 1000)
+    accounts = torch.as_tensor(ends(log, targets).flatten())
+    cuts = torch.as_tensor(log.time[targets]).repeat_interleave(2)
+    one, other = (
+        TemporalIndex(log, device).tree(
+            accounts.to(device), cuts.to(device), (20, 10), pick, torch.Generator().manual_seed(0)
+        )
+        for device in ("cpu", "cuda")
+    )
+    assert other.account.is_cuda
+    assert len(one.parent) > 10_000
+    assert same(
+        one, EventTree(other.roots, *(getattr(other, field.name).cpu() for field in fields(other)[1:]))
+    )
