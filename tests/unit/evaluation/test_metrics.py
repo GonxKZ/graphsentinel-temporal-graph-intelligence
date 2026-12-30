@@ -191,7 +191,9 @@ def test_a_group_keeps_its_places_and_a_gap_closes_up(
     kept = data.draw(arrays(np.bool_, len(score)))
     sample = Sample.of(score, illicit, known, stretch, block=np.arange(len(score)))
     without = sample.without(~kept[sample.block])
-    assert measure(without) == measure(Sample.of(score[kept], illicit[kept], known[kept], stretch[kept]))
+    never_there = Sample.of(score[kept], illicit[kept], known[kept], stretch[kept])
+    assert measure(without) == measure(never_there)
+    np.testing.assert_array_equal(without.places(), never_there.places())
     group = sample.part(kept[sample.block])
     np.testing.assert_array_equal(group.places(), sample.places()[kept[sample.block]])
 

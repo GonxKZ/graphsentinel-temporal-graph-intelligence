@@ -9,8 +9,10 @@ import pytest
 from graphsentinel.components import DETECTORS
 from graphsentinel.contracts.arrays import Floats, Ints
 from graphsentinel.contracts.datasets import World
-from graphsentinel.contracts.detectors import TrainingWindow
+from graphsentinel.contracts.detectors import FitReport, TrainingWindow
+from graphsentinel.contracts.events import EventLog
 from graphsentinel.contracts.timing import Moment, Timing
+from graphsentinel.detectors.event_boosting import EventBoosting
 from graphsentinel.evaluation import ExperimentError
 from graphsentinel.evaluation.controls import CONTROLS
 from graphsentinel.evaluation.plan import Planner
@@ -65,6 +67,32 @@ def test_scoring_at_close_does_not_read_what_comes_after_the_window(asked: Reque
     # Those whose wait would end after the window are not scored.
     assert time[targets].min() >= asked.period.score_start
     assert asked.period.score_end - 730 < time[targets].max() < asked.period.score_end - 720
+
+
+def test_a_detector_is_given_nothing_that_comes_later(
+    asked: Request, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # This one also cuts what it reads by itself, so its scores would not tell.
+    ends: list[int] = []
+    windows: list[TrainingWindow] = []
+    fit, logits = EventBoosting.fit, EventBoosting.logits
+
+    def watched_fit(self: EventBoosting, data: EventLog, window: TrainingWindow, *, seed: int) -> FitReport:
+        ends.append(int(data.time[-1]))
+        windows.append(window)
+        return fit(self, data, window, seed=seed)
+
+    def watched_logits(self: EventBoosting, data: EventLog, targets: Ints) -> Floats:
+        ends.append(int(data.time[-1]))
+        return logits(self, data, targets)
+
+    monkeypatch.setattr(EventBoosting, "fit", watched_fit)
+    monkeypatch.setattr(EventBoosting, "logits", watched_logits)
+    obtain(asked, Library(data_root()))
+    period = asked.period
+    learnt, scored = ends
+    assert learnt < period.train_end <= scored < period.score_end
+    assert windows == [TrainingWindow(period.train_start, period.train_end - 720, period.train_end - 1440)]
 
 
 def test_it_learns_only_from_classes_that_were_known_in_time(asked: Request) -> None:

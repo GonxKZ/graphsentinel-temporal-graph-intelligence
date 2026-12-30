@@ -10,7 +10,7 @@ from graphsentinel.contracts.arrays import Floats, Ints
 from graphsentinel.evaluation import ExperimentError
 from graphsentinel.evaluation.comparison import answers, face, holm
 from graphsentinel.evaluation.experiment import Comparison
-from graphsentinel.evaluation.intervals import measured
+from graphsentinel.evaluation.intervals import Window, measured
 from graphsentinel.evaluation.metrics import METRICS, Sample
 from graphsentinel.evaluation.results import ComparisonResult
 from tests.unit.evaluation.simulation import steps
@@ -44,10 +44,40 @@ def ranking(first: Sequence[int], *, probability: float = 0.5) -> Sample:
     return sample.with_probability(lambda s: np.full(len(s), probability), threshold=0.0)
 
 
+def steady(difference: float) -> Window:
+    """A window where another block, or another seed, changes almost nothing."""
+    seeds = difference + np.array([-0.001, 0.001])
+    return Window(by_seed=seeds, without=np.array([seeds, seeds + 0.001]), by_stretch=seeds[None])
+
+
 def test_holm_worked_out_by_hand() -> None:
     assert holm([0.01, 0.04, 0.03, 0.005]) == pytest.approx([0.03, 0.06, 0.06, 0.02])
     assert holm([0.9, 0.8]) == [1, 1]
     assert holm([]) == []
+
+
+def test_each_family_is_corrected_on_its_own() -> None:
+    asked = [question(name=name, family=family) for name, family in (("a", "h1"), ("b", "h2"), ("c", "h1"))]
+    first, alone, second = answers([face(one, [steady(0.01)]) for one in asked])
+    assert first.adjusted_p_value == second.adjusted_p_value == pytest.approx(2 * first.p_value)
+    assert alone.adjusted_p_value == alone.p_value
+
+
+@pytest.mark.parametrize(
+    ("differences", "answer"),
+    [
+        ((0.4, 0.4, 0.4, -0.1), "yes"),
+        ((0.6, 0.6, -0.1, -0.1), "cannot_tell"),  # the mean is just as clear
+        ((-0.4, -0.4, -0.4, 0.1), "no"),
+        ((-0.6, -0.6, 0.1, 0.1), "cannot_tell"),
+    ],
+)
+def test_three_windows_out_of_four_have_to_agree_with_the_mean(
+    differences: tuple[float, ...], answer: str
+) -> None:
+    (found,) = answers([face(question(), [steady(one) for one in differences])])
+    assert found.adjusted_p_value < 0.001
+    assert found.answer == answer
 
 
 def test_a_clear_winner_and_its_opposite() -> None:
