@@ -9,6 +9,7 @@ from graphsentinel.contracts.history import Direction, HistoryView
 
 DAY: Final = 1440
 WEEK: Final = 7 * DAY
+CODES: Final = ("currency_paid", "currency_received", "payment_format")  # a name, and not a size
 
 
 @dataclass(frozen=True, slots=True)
@@ -26,13 +27,7 @@ class HistoryColumns:
 
     @property
     def names(self) -> tuple[str, ...]:
-        found = [
-            "usd",
-            "currency_paid",
-            "currency_received",
-            "payment_format",
-            "self_transfer",
-        ]
+        found = ["usd", *CODES, "self_transfer"]
         if not self.history:
             return tuple(found)
         for role in ("payer", "payee"):
