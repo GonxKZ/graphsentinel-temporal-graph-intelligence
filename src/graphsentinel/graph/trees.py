@@ -41,8 +41,8 @@ class TemporalIndex:
         self._log = [
             torch.as_tensor(a).to(device) for a in (log.usd_cents, log.currency_received, log.payment_format)
         ]
-        self._origin = int(log.time[0])
-        self._span = int(log.time[-1]) - self._origin + 2
+        self._origin, last = (int(log.time[0]), int(log.time[-1])) if len(log) else (0, 0)
+        self._span = last - self._origin + 2
         # Both ends of an event stay together, so ties are broken as in the service: by position, backwards.
         account = torch.stack([payer, payee], 1).flatten()
         order = torch.argsort(account, stable=True)
@@ -96,12 +96,12 @@ class TemporalIndex:
         pick: Pick,
         generator: torch.Generator | None,
     ) -> tuple[Tensor, Tensor]:
-        """Return up to `limit` places per account, always before its cut."""
+        """Return up to `limit` places per account, always before its cut and from the latest backwards."""
         first = self._start[account]
         until = cut.clamp(0, self._span - 1)  # a later instant would run into the next account
         found = torch.searchsorted(self._key, account * self._span + until) - first
         step = torch.arange(limit, device=account.device).expand(len(account), limit)
-        place = first[:, None] + found[:, None] - 1 - step
+        back = step
         if pick == "uniform":  # systematic sampling: every event is chosen with probability limit / found
             shift = torch.rand(
                 len(account),
@@ -112,10 +112,10 @@ class TemporalIndex:
             )
             spread = ((step + shift) * found[:, None] / limit).floor().long()
             spread = spread.minimum(found[:, None] - 1)  # rounding could reach the first event not yet seen
-            place = torch.where(found[:, None] > limit, first[:, None] + spread, place)
+            back = torch.where(found[:, None] > limit, spread, step)
         valid = step < found[:, None]
         row = torch.arange(len(account), device=account.device)[:, None].expand_as(step)
-        return row[valid], place[valid]
+        return row[valid], (first[:, None] + found[:, None] - 1 - back)[valid]
 
 
 def tree_from_view(accounts: Sequence[int], view: HistoryView, fanouts: Sequence[int]) -> EventTree:
