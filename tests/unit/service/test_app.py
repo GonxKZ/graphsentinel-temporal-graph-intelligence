@@ -186,23 +186,24 @@ def test_what_fails_inside_is_told_without_its_message(
 
 
 def test_the_log_says_who_asked_for_what_and_nothing_of_what_was_told(
-    service: Service, caplog: pytest.LogCaptureFixture
+    store: Store, caplog: pytest.LogCaptureFixture
 ) -> None:
+    """Each line is written after its answer, so they are read when the service has stopped."""
     caplog.set_level(logging.INFO)
     operation = {**body(0.6), "amount_paid": 987654321, "event_time": "2023-11-14T22:13:30Z"}
-    case = service.send(operation)["analysis_id"]
-    service.ask("sender", "POST", "/v1/transactions", json={**operation, "amount_paid": "987654321"})
-    service.read("reader", "/v1/accounts/11/A-1?as_of=2023-11-14T22:13:30Z")
-    service.read("reviewer", f"/v1/cases/{case}")
     decision = {"expected_version": 0, "verdict": "licit", "reason": "They sold a house"}
-    service.ask(
-        "reviewer", "POST", f"/v1/cases/{case}/reviews", json=decision, headers={"Idempotency-Key": "k-987"}
-    )
-    service.ask("nobody", "GET", "/v1/accounts/11/A-1")
-    service.ask(None, "GET", "/v1/accounts-of/A-1")
+    with serving(store, toy()) as service:
+        case = service.send(operation)["analysis_id"]
+        service.ask("sender", "POST", "/v1/transactions", json={**operation, "amount_paid": "987654321"})
+        service.read("reader", "/v1/accounts/11/A-1?as_of=2023-11-14T22:13:30Z")
+        service.read("reviewer", f"/v1/cases/{case}")
+        path, key = f"/v1/cases/{case}/reviews", {"Idempotency-Key": "k-987"}
+        service.ask("reviewer", "POST", path, json=decision, headers=key)
+        service.ask("nobody", "GET", "/v1/accounts/11/A-1")
+        service.ask(None, "GET", "/v1/accounts-of/A-1")
     others = {"httpx", "uvicorn.access"}  # who asks here, and what pytest wakes up when it listens to it
     written = [JsonLines().format(one) for one in caplog.records if one.name not in others]
-    lines = [json.loads(line) for line in written]
+    lines = [line for line in map(json.loads, written) if line["message"] == "request"]
     assert [(one["method"], one["route"], one["status"], one["token"]) for one in lines] == [
         ("POST", "/v1/transactions", 201, "sender"),
         ("POST", "/v1/transactions", 422, "sender"),
