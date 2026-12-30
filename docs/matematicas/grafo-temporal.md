@@ -22,7 +22,7 @@ c = ⌊t / w⌋ · w + d
 - **Al cierre, la propia operación ya es pasado.** Está en el historial de sus dos cuentas. Las columnas la descuentan; el árbol no, así que solo sirve para decidir al llegar o con instantáneas.
 - **Una instantánea es el mismo modelo con el corte retrasado.** El árbol y las columnas usan el mismo corte: si solo lo usara el árbol, los contadores seguirían viendo el tramo abierto. Lo comprueban `test_a_daily_snapshot_knows_nothing_of_the_open_day` y `test_a_daily_snapshot_holds_nothing_of_the_open_day`.
 
-Las transacciones no tienen minuto, sino paso, y cada paso es un grafo aparte. La arista `u → v` dice que *v* gasta una salida de *u*. Cuando *v* llega se sabe de quién gasta; quién gastará de *v* solo se sabe al cierre.
+Las transacciones no tienen minuto, sino paso, y cada paso es un grafo aparte. La arista `u → v` dice que *v* gasta una salida de *u*. Cuando *v* llega se sabe de quién gasta; quién gastará de *v* solo se sabe al cierre. Una espera o una instantánea no harían nada aquí, y los detectores de tabla las rechazan: si las admitieran sin usarlas, un experimento concluiría que dan igual.
 
 ## Columnas de historia
 

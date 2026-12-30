@@ -14,6 +14,7 @@ from graphsentinel.contracts.transactions import TransactionGraph
 from graphsentinel.data.synthetic import synthetic_transactions
 from graphsentinel.detectors._boosting import TreeSettings
 from graphsentinel.detectors.transaction_boosting import TransactionBoosting, TransactionBoostingParams
+from graphsentinel.errors import UserError
 from tests.support.ranking import average_precision
 
 GRAPH, WINDOW = synthetic_transactions(1), TrainingWindow(1, 9, 9)
@@ -79,7 +80,7 @@ def test_a_column_left_out_is_not_read_in_the_neighbours_either() -> None:
 
 
 def test_a_column_that_does_not_exist_cannot_be_left_out() -> None:
-    with pytest.raises(ValueError, match="no column called c9"):
+    with pytest.raises(UserError, match="no column called c9"):
         fitted(GRAPH, without=["c0", "c9"])
 
 

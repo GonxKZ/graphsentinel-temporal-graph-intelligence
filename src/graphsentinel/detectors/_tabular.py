@@ -18,6 +18,7 @@ from graphsentinel.contracts.detectors import FitReport, TrainingWindow
 from graphsentinel.contracts.events import EventLog
 from graphsentinel.contracts.timing import Strict, Timing
 from graphsentinel.contracts.transactions import TransactionGraph
+from graphsentinel.errors import UserError
 from graphsentinel.graph.cache import cached_history
 from graphsentinel.graph.columns import DAY, WEEK, HistoryColumns
 
@@ -441,13 +442,21 @@ class TransactionParams(Strict):
 class TransactionTable[P: TransactionParams, M: Model](TableDetector[TransactionGraph, P, M]):
     """Each transaction by itself."""
 
+    def __init__(self, params: P, timing: Timing, model: M | None = None) -> None:
+        if timing.delay or timing.snapshot > 1:
+            raise UserError(
+                "a transaction is scored with its own step and nothing else, "
+                "so a delay or a snapshot would do nothing"
+            )
+        super().__init__(params, timing, model)
+
     def _seen(self, data: TransactionGraph) -> TransactionGraph:
         """Return the graph without the columns that are left out."""
         without = self._params.without
         if not without:
             return data
         if unknown := set(without) - set(data.names):
-            raise ValueError(f"there is no column called {', '.join(sorted(unknown))}")
+            raise UserError(f"there is no column called {', '.join(sorted(unknown))}")
         kept = [place for place, name in enumerate(data.names) if name not in without]
         return replace(data, columns=data.columns[:, kept], names=tuple(data.names[place] for place in kept))
 

@@ -11,6 +11,7 @@ from graphsentinel.contracts.detectors import TrainingWindow
 from graphsentinel.contracts.timing import Moment, Timing
 from graphsentinel.contracts.transactions import TransactionGraph
 from graphsentinel.data.synthetic import synthetic_transactions
+from graphsentinel.errors import UserError
 from tests.support.ranking import average_precision
 
 GRAPH, WINDOW = synthetic_transactions(1), TrainingWindow(1, 9, 9)
@@ -46,6 +47,15 @@ def test_a_column_left_out_is_not_read(name: str) -> None:
     other.columns[::2, 0] = 0
     np.testing.assert_array_equal(scored(name, GRAPH, without=["c0"]), scored(name, other, without=["c0"]))
     assert (scored(name, GRAPH) != scored(name, other)).any()
+
+
+@pytest.mark.parametrize("name", [*SUPERVISED, "transaction_isolation", "transaction_boosting"])
+@pytest.mark.parametrize("timing", [Timing(moment=Moment.CLOSE, delay=5), Timing(snapshot=3)])
+def test_a_delay_or_a_snapshot_is_refused(name: str, timing: Timing) -> None:
+    """Both would do nothing here, and an experiment would tell that they do not matter."""
+    spec = DETECTORS.load(name)
+    with pytest.raises(UserError, match="delay or a snapshot"):
+        spec.build(spec.quick, timing)
 
 
 def test_the_isolation_forest_reads_no_class() -> None:
