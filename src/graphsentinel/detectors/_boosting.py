@@ -102,5 +102,6 @@ class Trees:
         self._booster.save_model(folder / "trees.ubj")
 
     @classmethod
-    def load(cls, folder: Path) -> Self:
-        return cls(xgb.Booster(model_file=folder / "trees.ubj"))
+    def load(cls, folder: Path, threads: int) -> Self:
+        """Open a saved model. XGBoost does not save its threads, and left to itself it takes every core."""
+        return cls(xgb.Booster({"nthread": threads}, model_file=folder / "trees.ubj"))

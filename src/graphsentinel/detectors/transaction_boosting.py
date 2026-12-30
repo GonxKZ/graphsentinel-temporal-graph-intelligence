@@ -34,7 +34,7 @@ class TransactionBoosting(TransactionTable[TransactionBoostingParams, Trees]):
     @classmethod
     def load(cls, folder: Path) -> Self:
         saved = Saved[TransactionBoostingParams].read(folder)
-        return cls(saved.params, saved.timing, Trees.load(folder))
+        return cls(saved.params, saved.timing, Trees.load(folder, saved.params.trees.threads))
 
 
 SPEC = DetectorSpec(

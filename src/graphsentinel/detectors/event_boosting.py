@@ -66,7 +66,7 @@ class EventBoosting:
     @classmethod
     def load(cls, folder: Path) -> Self:
         saved = Saved[EventBoostingParams].read(folder)
-        return cls(saved.params, saved.timing, Trees.load(folder))
+        return cls(saved.params, saved.timing, Trees.load(folder, saved.params.trees.threads))
 
 
 SPEC = DetectorSpec(
