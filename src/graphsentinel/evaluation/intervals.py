@@ -1,6 +1,6 @@
 """How much a number would have changed with other steps, other accounts or another training."""
 
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Final
 
@@ -8,7 +8,7 @@ import numpy as np
 from scipy.stats import t
 
 from graphsentinel.contracts.arrays import Floats, Ints
-from graphsentinel.evaluation.metrics import Sample
+from graphsentinel.evaluation.metrics import Metric, Sample
 
 GROUPS: Final = 50  # left out one by one when there are more blocks than this
 CONFIDENCE: Final = 0.95
@@ -76,16 +76,14 @@ def groups(block: Ints) -> Ints:
     return (np.random.default_rng(0).permutation(len(names)) % GROUPS)[number]
 
 
-def measured(value: Callable[[Sample], float], samples: Sequence[Sample]) -> Window:
+def measured(metric: Metric, samples: Sequence[Sample]) -> Window:
     """Measure the seeds of a model over the same targets: whole, without each group, and day by day."""
-    first = samples[0]
+    days = np.unique(samples[0].stretch)
     return Window(
-        by_seed=np.array([value(one) for one in samples]),
-        without=np.array(
-            [[value(one.without(one.block == gone)) for one in samples] for gone in np.unique(first.block)]
-        ),
+        by_seed=np.array([metric.value(one) for one in samples]),
+        without=np.column_stack([metric.without(one) for one in samples]),
         by_stretch=np.array(
-            [[value(one.part(one.stretch == day)) for one in samples] for day in np.unique(first.stretch)]
+            [[metric.value(one.part(one.stretch == day)) for one in samples] for day in days]
         ),
     )
 

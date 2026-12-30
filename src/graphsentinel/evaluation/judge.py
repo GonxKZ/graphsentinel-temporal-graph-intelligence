@@ -164,7 +164,7 @@ class Judge:
         )
 
     def _measure(self, metric: str, planned: Planned) -> Window:
-        return measured(METRICS[metric].value, list(self._judged(planned).by_seed.values()))
+        return measured(METRICS[metric], list(self._judged(planned).by_seed.values()))
 
     def _digest(self, planned: Planned) -> str:
         """Name the targets of a window, to know later whether another one has the same."""
@@ -224,9 +224,9 @@ class Judge:
             return first.minus(second)
         judged = [self._judged(one) for one in sides]
         shared = np.intersect1d(*(one.scores.targets for one in judged), assume_unique=True)
-        facts, value = self._facts_of(ours), METRICS[metric].value
+        facts = self._facts_of(ours)
         first, second = (
-            measured(value, [_only(facts, one, shared, seed) for seed in seeds]) for one in judged
+            measured(METRICS[metric], [_only(facts, one, shared, seed) for seed in seeds]) for one in judged
         )
         return first.minus(second)
 

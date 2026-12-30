@@ -12,7 +12,7 @@ from graphsentinel.evaluation.intervals import GROUPS, Estimate, Window, estimat
 from graphsentinel.evaluation.metrics import METRICS
 from tests.unit.evaluation.simulation import Trained, accounts, steps
 
-AP = METRICS["average_precision"].value
+AP = METRICS["average_precision"]
 
 
 def window(by_seed: list[float], without: list[list[float]]) -> Window:
@@ -39,9 +39,10 @@ def test_the_formula_worked_out_by_hand() -> None:
 def test_leaving_a_block_out_is_measuring_without_it() -> None:
     (ours, theirs), *_ = steps(np.random.default_rng(0), windows=1)
     found = measured(AP, ours).minus(measured(AP, theirs))
-    np.testing.assert_allclose(found.by_seed, [AP(a) - AP(b) for a, b in zip(ours, theirs, strict=True)])
+    by_hand = [AP.value(a) - AP.value(b) for a, b in zip(ours, theirs, strict=True)]
+    np.testing.assert_allclose(found.by_seed, by_hand)
     ours, theirs = (tuple(one.part(one.block != 2) for one in model) for model in (ours, theirs))
-    by_hand = [AP(a) - AP(b) for a, b in zip(ours, theirs, strict=True)]
+    by_hand = [AP.value(a) - AP.value(b) for a, b in zip(ours, theirs, strict=True)]
     np.testing.assert_allclose(found.without[2], by_hand)
     assert found.without.shape == (5, 3)
     np.testing.assert_array_equal(found.only([2, 0]).without, found.without[:, [2, 0]])

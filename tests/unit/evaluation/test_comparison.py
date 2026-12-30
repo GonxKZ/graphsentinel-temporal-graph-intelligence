@@ -25,9 +25,9 @@ type Side = Sequence[Sample] | float
 
 
 def ask(asked: Comparison, windows: Sequence[tuple[Sequence[Sample], Side]]) -> ComparisonResult:
-    value = METRICS[asked.metric].value
+    metric = METRICS[asked.metric]
     differences = [
-        measured(value, ours).minus(measured(value, theirs) if isinstance(theirs, Sequence) else theirs)
+        measured(metric, ours).minus(measured(metric, theirs) if isinstance(theirs, Sequence) else theirs)
         for ours, theirs in windows
     ]
     (answer,) = answers([face(asked, differences)])
@@ -111,10 +111,10 @@ def test_what_a_window_does_not_define_is_an_error_and_not_an_answer() -> None:
 
 def test_five_variants_that_improve_nothing_are_almost_never_taken_for_good() -> None:
     asked = [question(name=f"v{number}", family="useless") for number in range(5)]
-    value, taken, careless = METRICS["average_precision"].value, 0, 0
+    metric, taken, careless = METRICS["average_precision"], 0, 0
     for seed in range(300):
         windows = steps(np.random.default_rng(seed), effects=(0,) * 6, seeds=2)
-        base, *rest = zip(*[[measured(value, model) for model in models] for models in windows], strict=True)
+        base, *rest = zip(*[[measured(metric, model) for model in models] for models in windows], strict=True)
         faced = [
             face(one, [ours.minus(theirs) for ours, theirs in zip(variant, base, strict=True)])
             for one, variant in zip(asked, rest, strict=True)

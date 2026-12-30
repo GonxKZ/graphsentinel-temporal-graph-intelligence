@@ -84,6 +84,15 @@ class Metric:
     value: Callable[[Sample], float]  # not a number when these targets do not define it
     better: Literal["high", "low"] | None  # None: it describes the targets, it does not judge anybody
     calibrated: bool = False  # it reads probabilities, so it needs an earlier window
+    at_once: Callable[[Sample], Floats] | None = None  # what `without` gives, if there is a quicker way
+
+    def without(self, sample: Sample) -> Floats:
+        """Measure what is left without each block, in the order of their numbers."""
+        if self.at_once is not None:
+            return self.at_once(sample)
+        return np.array(
+            [self.value(sample.without(sample.block == gone)) for gone in np.unique(sample.block)]
+        )
 
 
 def _found(sample: Sample) -> tuple[Ints, Ints]:
@@ -98,6 +107,31 @@ def _average_precision(sample: Sample) -> float:
     if not found.any():
         return nan
     return float(np.diff(found, prepend=0) @ (found / seen) / found[-1])
+
+
+def _average_precision_without(sample: Sample) -> Floats:
+    """Leave out every block in a single pass. With millions of targets, one by one takes minutes.
+
+    Only the scores where some illicit target is found count, and they are few. What each block has down
+    to each of them is taken away from what there is.
+    """
+    names, block = np.unique(sample.block, return_inverse=True)
+    found, seen = _found(sample)
+    steps = np.flatnonzero(np.diff(found, prepend=0))
+    found, seen = found[steps], seen[steps]
+    # The first of those scores that counts each target, or one more for those below all of them.
+    first = np.searchsorted(seen, np.arange(np.count_nonzero(sample.known)), side="right")
+    cell = first * len(names) + block[sample.known]
+
+    def left(whole: Ints, cells: Ints) -> Ints:
+        shape = len(steps) + 1, len(names)
+        each = np.bincount(cells, minlength=shape[0] * shape[1]).reshape(shape)
+        return whole[:, None] - each[:-1].cumsum(axis=0)
+
+    found, seen = left(found, cell[sample.illicit[sample.known]]), left(seen, cell)
+    total = sample.illicit.sum() - np.bincount(block[sample.illicit], minlength=len(names))
+    gained = np.diff(found, axis=0, prepend=0) * found / np.maximum(seen, 1)
+    return gained.sum(axis=0) / np.where(total, total, nan)
 
 
 def _normalized_average_precision(sample: Sample) -> float:
@@ -211,7 +245,7 @@ def _in_queue(size: int) -> dict[str, Metric]:
 
 
 METRICS: Final[Mapping[str, Metric]] = {
-    "average_precision": Metric(_average_precision, "high"),
+    "average_precision": Metric(_average_precision, "high", at_once=_average_precision_without),
     "normalized_average_precision": Metric(_normalized_average_precision, "high"),
     "roc_auc": Metric(_roc_auc, "high"),
     "f1": Metric(_f1, "high"),

@@ -1,5 +1,7 @@
 """Metrics against scikit-learn where it has them, and against cases worked out by hand where it does not."""
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 from hypothesis import assume, given, settings
@@ -22,9 +24,9 @@ DAY: Ints = np.zeros(300, dtype=np.int64)  # everything happens on the same day
 
 
 @st.composite
-def scored(draw: st.DrawFn) -> tuple[Floats, Mask, Mask, Ints]:
+def scored(draw: st.DrawFn, smallest: int = 4) -> tuple[Floats, Mask, Mask, Ints]:
     """Few distinct scores, so that many tie, and any mixture of known and unknown classes."""
-    size = draw(st.integers(4, 80))
+    size = draw(st.integers(smallest, 80))
     score = draw(arrays(np.int64, size, elements=st.integers(-8, 8))) / 4
     illicit, known = (draw(arrays(np.bool_, size)) for _ in range(2))
     stretch = np.sort(draw(arrays(np.int64, size, elements=st.integers(0, 3))))
@@ -192,6 +194,19 @@ def test_a_group_keeps_its_places_and_a_gap_closes_up(
     assert measure(without) == measure(Sample.of(score[kept], illicit[kept], known[kept], stretch[kept]))
     group = sample.part(kept[sample.block])
     np.testing.assert_array_equal(group.places(), sample.places()[kept[sample.block]])
+
+
+@settings(deadline=None)
+@given(scored(smallest=0), st.data())
+def test_leaving_every_block_out_at_once_is_the_same_as_one_by_one(
+    case: tuple[Floats, Mask, Mask, Ints], data: st.DataObject
+) -> None:
+    score, illicit, known, stretch = case
+    block = data.draw(arrays(np.int64, len(score), elements=st.integers(0, 4)))
+    sample, metric = Sample.of(score, illicit, known, stretch, block), METRICS["average_precision"]
+    assert metric.at_once is not None
+    slowly = replace(metric, at_once=None).without(sample)
+    np.testing.assert_allclose(metric.without(sample), slowly, rtol=0, atol=1e-12)
 
 
 def test_every_metric_says_which_way_is_better_or_that_it_only_describes() -> None:
