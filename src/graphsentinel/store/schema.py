@@ -8,9 +8,9 @@ from pathlib import Path
 from queue import LifoQueue
 from typing import Final, Self
 
-from graphsentinel.commands.doctor import wal_is_safe
-from graphsentinel.contracts.events import Currency
+from graphsentinel.contracts.events import Currency, Vocabulary
 from graphsentinel.errors import UserError
+from graphsentinel.store import wal_is_safe
 
 VERSION: Final = 1  # of the tables; it goes up when they change
 READERS: Final = 4  # each one can keep 64 MB of the file in memory
@@ -197,7 +197,9 @@ class Store:
             raise StoreError(f"{path} is not a store: {error}") from error
         if currencies is not None:
             store._create(currencies)
-        store._read_rates(currencies)
+        store._read_rates()
+        if currencies is not None:
+            store.check_rates(currencies)
         return store
 
     def _create(self, currencies: Sequence[Currency]) -> None:
@@ -215,17 +217,25 @@ class Store:
             for statement in (*guards, _FIXED_RATES, f"PRAGMA user_version = {VERSION}"):
                 connection.execute(statement)
 
-    def _read_rates(self, currencies: Sequence[Currency] | None) -> None:
+    def _read_rates(self) -> None:
         with self.reading() as connection:
             rows = connection.execute("SELECT * FROM currency_rate ORDER BY name").fetchall()
-        self.currencies = tuple(Currency(**dict(row)) for row in rows)
-        mine, theirs = ({one.name: one for one in some} for some in (self.currencies, currencies or ()))
+        currencies = tuple(Currency(**dict(row)) for row in rows)
+        self._rates = Vocabulary(currencies=currencies, payment_formats=())
+
+    def check_rates(self, currencies: Sequence[Currency]) -> None:
+        """Refuse a model that learnt from amounts converted with other rates."""
+        mine, theirs = ({one.name: one for one in some} for some in (self._rates.currencies, currencies))
         other = {name for name in {*mine, *theirs} if mine.get(name) != theirs.get(name)}
-        if currencies is not None and other:
+        if other:
             raise StoreError(
                 f"the amounts of {self.path} were converted with other rates ({', '.join(sorted(other))}): "
                 "this model needs another store, with the history imported again"
             )
+
+    def usd_cents(self, amount: int, currency: str) -> int:
+        """Convert an amount with the rates of the file, or return -1 if its currency has none."""
+        return self._rates.usd_cents(amount, currency)
 
     @contextmanager
     def reading(self) -> Generator[sqlite3.Connection]:
@@ -259,6 +269,18 @@ class Store:
         with self.reading() as source, closing(sqlite3.connect(unfinished)) as target:
             source.backup(target)  # in one step: by parts, each write of others would start it again
         unfinished.rename(path)
+
+    def check(self) -> None:
+        """Read the whole file, and refuse it if it is damaged or if something points to what is not there."""
+        try:
+            with self.reading() as connection:
+                wrong = [one for (one,) in connection.execute("PRAGMA integrity_check") if one != "ok"]
+                lost = connection.execute("PRAGMA foreign_key_check").fetchall()
+        except sqlite3.DatabaseError as error:
+            raise StoreError(f"{self.path} is damaged: {error}") from error
+        if wrong or lost:
+            told = (*wrong, *(f"a row of {row['table']} points to nothing" for row in lost))
+            raise StoreError(f"{self.path} is damaged: {told[0]}")
 
     def close(self) -> None:
         for connection in (*self._readers, self._writer):

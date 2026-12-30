@@ -130,7 +130,7 @@ def test_nothing_is_changed_removed_or_replaced(full: Store, table: str) -> None
 
 
 def test_the_rates_are_fixed_when_the_file_is_created(store: Store) -> None:
-    assert store.currencies == (EURO, UNRATED)
+    assert [store.usd_cents(500, name) for name in ("Euro", "Token", "Shell")] == [550, -1, -1]
     rate = {"name": "Dollar", "minor_units": 100, "usd_cents": 1.0}
     with pytest.raises(sqlite3.IntegrityError, match="fixed"), store.writing() as connection:
         insert(connection, "currency_rate", rate)
