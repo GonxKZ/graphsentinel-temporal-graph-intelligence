@@ -9,6 +9,7 @@ import pytest
 from graphsentinel.contracts.arrays import Ints
 from graphsentinel.contracts.datasets import World
 from graphsentinel.contracts.events import EventLog
+from graphsentinel.contracts.labels import Labels
 from graphsentinel.contracts.timing import Timing
 from graphsentinel.contracts.transactions import TransactionGraph
 from graphsentinel.data.synthetic import synthetic_transactions
@@ -66,6 +67,43 @@ def test_shuffled_edges_keep_the_degree_of_every_transaction_and_its_step() -> N
         zip(changed.spent.tolist(), changed.spender.tolist(), strict=True)
     )
     assert len(kept) < len(graph.spent) / 10
+
+
+def neighbours(graph: TransactionGraph) -> Ints:
+    """Count, for each transaction, how many others it is joined with, whoever spends from whom."""
+    pairs = {frozenset(pair) for pair in zip(graph.spent.tolist(), graph.spender.tolist(), strict=True)}
+    return np.bincount([one for pair in pairs if len(pair) == 2 for one in pair], minlength=len(graph))
+
+
+@pytest.mark.parametrize("seed", range(5))
+def test_shuffled_edges_never_join_a_transaction_with_itself_or_twice_with_another(seed: int) -> None:
+    graph = synthetic_transactions(3, steps=5, size=80)
+    changed = CONTROLS.load("shuffled_edges").apply(graph, seed)
+    np.testing.assert_array_equal(neighbours(changed), neighbours(graph))
+
+
+@pytest.mark.parametrize(
+    ("spent", "spender"),
+    [
+        ([], []),
+        ([0, 1, 2], [3, 3, 3]),  # all of them can only meet the same one
+        ([0, 1], [1, 0]),  # whatever is dealt, they meet twice or meet themselves
+    ],
+)
+def test_a_step_with_no_other_way_of_joining_its_edges_is_not_a_problem(
+    spent: list[int], spender: list[int]
+) -> None:
+    step = np.ones(4, dtype=np.int64)
+    graph = TransactionGraph(
+        time=step,
+        columns=np.zeros((4, 1), dtype=np.float32),
+        names=("c",),
+        spent=np.array(spent, dtype=np.int64),
+        spender=np.array(spender, dtype=np.int64),
+        labels=Labels.from_optional([None] * 4, step),
+    )
+    changed = CONTROLS.load("shuffled_edges").apply(graph, 0)
+    assert (changed.spent.tolist(), sorted(changed.spender.tolist())) == (spent, sorted(spender))
 
 
 def without(log: EventLog, gone: Ints) -> tuple[EventLog, Ints]:
