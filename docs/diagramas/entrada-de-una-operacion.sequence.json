@@ -1,0 +1,234 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "GraphSentinel: cómo entra una operación",
+    "quality_profile": "showcase",
+    "column_fit": "spread",
+    "legend": {
+      "mode": "hidden"
+    },
+    "viewBox": [
+      1080,
+      772
+    ]
+  },
+  "participants": [
+    {
+      "id": "sender",
+      "type": "external",
+      "label": "Quien envía",
+      "sublabel": "token con ingest"
+    },
+    {
+      "id": "route",
+      "type": "frontend",
+      "label": "service/routes/",
+      "sublabel": "transactions.py"
+    },
+    {
+      "id": "analyst",
+      "type": "backend",
+      "label": "service/",
+      "sublabel": "analysis.py"
+    },
+    {
+      "id": "turns",
+      "type": "backend",
+      "label": "service/",
+      "sublabel": "turns.py: otro hilo"
+    },
+    {
+      "id": "model",
+      "type": "security",
+      "label": "releases.py",
+      "sublabel": "modelo publicado"
+    },
+    {
+      "id": "store",
+      "type": "database",
+      "label": "store/",
+      "sublabel": "un fichero SQLite"
+    }
+  ],
+  "segments": [
+    {
+      "from": 150,
+      "to": 232,
+      "label": "Petición"
+    },
+    {
+      "from": 240,
+      "to": 490,
+      "label": "Una transacción"
+    },
+    {
+      "from": 498,
+      "to": 576,
+      "label": "Respuesta"
+    },
+    {
+      "from": 588,
+      "to": 694,
+      "label": "Después"
+    }
+  ],
+  "messages": [
+    {
+      "id": "post",
+      "from": "sender",
+      "to": "route",
+      "y": 180,
+      "label": "POST /v1/transactions",
+      "variant": "emphasis"
+    },
+    {
+      "id": "receive",
+      "from": "route",
+      "to": "analyst",
+      "y": 214,
+      "label": "receive",
+      "variant": "emphasis"
+    },
+    {
+      "id": "find",
+      "from": "analyst",
+      "to": "store",
+      "y": 262,
+      "label": "BEGIN IMMEDIATE: ¿ya está ese tx_id?"
+    },
+    {
+      "id": "not-there",
+      "from": "store",
+      "to": "analyst",
+      "y": 296,
+      "label": "no; si está, su análisis o un 409",
+      "variant": "return"
+    },
+    {
+      "id": "insert",
+      "from": "analyst",
+      "to": "store",
+      "y": 330,
+      "label": "la guarda con su orden de llegada",
+      "variant": "emphasis"
+    },
+    {
+      "id": "assess",
+      "from": "analyst",
+      "to": "model",
+      "y": 364,
+      "label": "assess",
+      "variant": "emphasis"
+    },
+    {
+      "id": "history",
+      "from": "model",
+      "to": "store",
+      "y": 398,
+      "label": "lee lo anterior"
+    },
+    {
+      "id": "probability",
+      "from": "model",
+      "to": "analyst",
+      "y": 432,
+      "label": "probabilidad",
+      "variant": "return"
+    },
+    {
+      "id": "commit",
+      "from": "analyst",
+      "to": "store",
+      "y": 472,
+      "label": "análisis y, si toca, su caso: COMMIT",
+      "variant": "emphasis"
+    },
+    {
+      "id": "explain",
+      "from": "analyst",
+      "to": "turns",
+      "y": 506,
+      "label": "ask, si hay caso",
+      "variant": "dashed"
+    },
+    {
+      "id": "answer",
+      "from": "analyst",
+      "to": "route",
+      "y": 538,
+      "label": "el análisis",
+      "variant": "return"
+    },
+    {
+      "id": "created",
+      "from": "route",
+      "to": "sender",
+      "y": 562,
+      "label": "201; 503 si falló el modelo",
+      "variant": "return"
+    },
+    {
+      "id": "turn",
+      "from": "turns",
+      "to": "analyst",
+      "y": 612,
+      "label": "le toca: explicarla",
+      "variant": "dashed"
+    },
+    {
+      "id": "again",
+      "from": "analyst",
+      "to": "model",
+      "y": 644,
+      "label": "assess sin cada anterior",
+      "variant": "dashed"
+    },
+    {
+      "id": "save",
+      "from": "analyst",
+      "to": "store",
+      "y": 678,
+      "label": "guarda la explicación",
+      "variant": "dashed"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "route",
+      "from": 180,
+      "to": 568,
+      "type": "frontend"
+    },
+    {
+      "participant": "analyst",
+      "from": 214,
+      "to": 544,
+      "type": "backend"
+    },
+    {
+      "participant": "turns",
+      "from": 606,
+      "to": 684,
+      "type": "backend"
+    },
+    {
+      "participant": "analyst",
+      "from": 612,
+      "to": 684,
+      "type": "backend"
+    },
+    {
+      "participant": "model",
+      "from": 364,
+      "to": 438,
+      "type": "security"
+    },
+    {
+      "participant": "store",
+      "from": 262,
+      "to": 478,
+      "type": "database"
+    }
+  ]
+}

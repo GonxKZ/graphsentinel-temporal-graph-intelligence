@@ -11,13 +11,15 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-default-groups --extra service --no-install-project
 COPY README.md LICENSE ./
 COPY src src
-RUN uv sync --locked --no-default-groups --extra service --no-editable
+RUN uv sync --locked --no-default-groups --extra service --no-editable && mkdir --mode 700 /data
 
 # It has a C library and certificates, and neither a shell nor a way to install anything.
 FROM gcr.io/distroless/cc-debian13:nonroot@sha256:147226966a55b5d45e282d5c504872f2b0abcc2ef2a3a7eba44f8e175f872bdd
 COPY --from=build /opt/python /opt/python
 COPY --from=build /app/.venv /app/.venv
-ENV PATH=/app/.venv/bin
+# A new volume takes from here its owner, so that the service can write in it.
+COPY --from=build --chown=65532:65532 /data /data
+ENV PATH=/app/.venv/bin GRAPHSENTINEL_DATA=/data
 USER 65532:65532
 # There is no Git here, so whoever builds the image says from which commit.
 ARG GRAPHSENTINEL_COMMIT

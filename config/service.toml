@@ -1,0 +1,11 @@
+# Settings of the service in its container, where compose.yaml puts this file, the secrets and the volume
+# /data. config/service.example.toml explains each one. The model is the one that the demonstration releases.
+store = "/data/store/service.sqlite3"
+arrival = "/data/releases/synthetic"
+audit_key_id = "synthetic"
+host = "0.0.0.0" # of the container; compose.yaml only publishes the port on the machine itself
+
+[secrets]
+tokens = "/run/secrets/tokens"
+audit_key = "/run/secrets/audit_key"
+session_key = "/run/secrets/session_key"

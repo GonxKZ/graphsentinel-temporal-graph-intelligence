@@ -3,8 +3,9 @@
 import argparse
 import sqlite3
 from importlib import metadata
-from math import inf
 from typing import Final
+
+from graphsentinel.store import wal_is_safe
 
 HELP = "Say what is installed, what this machine has, where the data are and what is missing."
 FOLDERS: Final = ("downloads", "tables", "cache", "runs", "releases", "store")
@@ -16,6 +17,7 @@ def configure(parser: argparse.ArgumentParser) -> None:
 
 def run(_: argparse.Namespace) -> int:
     from graphsentinel.components import DATASETS, DETECTORS
+    from graphsentinel.errors import UserError
     from graphsentinel.provenance import code_version, hardware, packages
     from graphsentinel.settings import data_root
 
@@ -39,8 +41,12 @@ def run(_: argparse.Namespace) -> int:
         print(machine.gpu)
 
     print(f"\nData in {root.absolute()}")
-    for state, wanted in (("made", True), ("not made yet", False)):
-        folders = [name for name in FOLDERS if (root / name).is_dir() is wanted]
+    try:
+        made = [name for name in FOLDERS if (root / name).is_dir()]
+    except OSError as error:
+        raise UserError(f"{error.filename}: {error.strerror}") from error
+    missing = [name for name in FOLDERS if name not in made]
+    for state, folders in (("made", made), ("not made yet", missing)):
         if folders:
             print(f"  {state}: {', '.join(folders)}")
     print(f"Data sets: {', '.join(DATASETS.names())}")
@@ -56,8 +62,3 @@ def _pytorch_sees_it() -> bool:
     import torch
 
     return torch.cuda.is_available()
-
-
-def wal_is_safe(version: tuple[int, int, int]) -> bool:
-    """Tell whether SQLite has the fix of its WAL-reset bug: 3.51.3, and also 3.44.6 and 3.50.7."""
-    return version >= (3, 51, 3) or version[2] >= {44: 6, 50: 7}.get(version[1], inf)

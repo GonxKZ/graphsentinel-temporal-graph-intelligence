@@ -1,18 +1,61 @@
 name: graphsentinel
 
+# What every container has: nobody to become, nothing to write on and a limit for its memory.
+x-image: &image
+  image: graphsentinel
+  build:
+    context: .
+    args:
+      GRAPHSENTINEL_COMMIT: ${GRAPHSENTINEL_COMMIT:-}
+  read_only: true
+  tmpfs: ["/tmp:size=64m,mode=1777,noexec,nosuid,nodev"]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  mem_limit: 1g
+  pids_limit: 128
+
 services:
   # Learns from synthetic operations, scores new ones and explains the strongest alert. It needs no network.
   demo:
-    image: graphsentinel
-    build:
-      context: .
-      args:
-        GRAPHSENTINEL_COMMIT: ${GRAPHSENTINEL_COMMIT:-}
+    <<: *image
     command: [demo]
     network_mode: none
-    read_only: true
-    tmpfs: ["/tmp:size=64m,mode=1777,noexec,nosuid,nodev"]
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-    mem_limit: 1g
-    pids_limit: 128
+
+  # Receives operations over HTTP. It needs a released model and three secrets: docs/operacion/servicio.md.
+  service:
+    <<: *image
+    profiles: [service] # only starts when somebody names it
+    command: [serve, --config, /etc/graphsentinel/service.toml]
+    configs:
+      - source: service
+        target: /etc/graphsentinel/service.toml
+    secrets: [tokens, audit_key, session_key]
+    volumes: ["data:/data"]
+    ports: ["127.0.0.1:${GRAPHSENTINEL_PORT:-8000}:8000"] # it speaks HTTP, so nobody else can reach it
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - from urllib.request import urlopen; urlopen("http://127.0.0.1:8000/readyz", timeout=5)
+      interval: 30s
+      timeout: 10s
+      start_period: 60s
+      start_interval: 1s
+
+volumes:
+  data: # the store and the released models
+
+configs:
+  service:
+    file: ${GRAPHSENTINEL_CONFIG:-./config/service.toml}
+
+# Files that are not in Git. Inside the container they keep their mode, and its user is not theirs.
+secrets:
+  tokens:
+    file: ${GRAPHSENTINEL_SECRETS:-./secrets}/tokens.toml
+  audit_key:
+    file: ${GRAPHSENTINEL_SECRETS:-./secrets}/audit.key
+  session_key:
+    file: ${GRAPHSENTINEL_SECRETS:-./secrets}/session.key
