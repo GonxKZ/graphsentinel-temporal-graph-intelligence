@@ -164,6 +164,17 @@ def test_the_order_of_the_original_files_changes_nothing(seed: int, prepare: Pre
         assert others == [first, first]
 
 
+def test_the_class_of_an_operation_does_not_move_it(prepare: Prepare) -> None:
+    files = bank(5, FEW)
+    guilty = replace(files, operations=[f"{line[:-1]}1" for line in files.operations])
+    one, other = (
+        ibm.tables.read(prepare(each, days=10, exact=False) / NAME, "operations") for each in (files, guilty)
+    )
+    assert other["laundering"].all()
+    assert not one["laundering"].all()
+    assert one.drop("laundering").equals(other.drop("laundering"))
+
+
 def test_two_operations_that_differ_only_in_their_class_do_not_show_it_with_their_order(
     prepare: Prepare,
 ) -> None:
@@ -213,8 +224,8 @@ def test_the_raw_rows_stop_before_the_instant_that_is_asked_for(prepare: Prepare
 @pytest.mark.parametrize(
     ("before", "after", "message"),
     [
-        ("0.03,Euro", "0.030,Euro", "decimals"),
-        ("0.03,Euro", "0.3,Euro", "decimals"),
+        ("1.50,US Dollar,Cash", "1.500,US Dollar,Cash", "decimals"),  # what is paid
+        ("A00000001,1.50", "A00000001,1.5", "decimals"),  # what arrives
         ("0.03,Euro", "-0.03,Euro", "amount_paid"),
         ("0.03,Euro", "3,Euro", "amount_paid"),
         ("0.03,Euro", "0.03,Peseta", "Peseta"),
@@ -277,8 +288,8 @@ def test_the_rates_have_to_come_out_again(
 
 
 def test_the_rates_come_only_from_the_first_four_days(prepare: Prepare) -> None:
-    # Two euros for a dollar on the sixth day: whoever scored the fifth could not know it.
-    later = "2022/09/06 10:00,0010,A00000001,0020,B00000001,1000000.00,US Dollar,2000000.00,Euro,Wire,0"
+    # Two euros for a dollar when the fifth day begins, which is the first one to be scored.
+    later = "2022/09/05 00:00,0010,A00000001,0020,B00000001,1000000.00,US Dollar,2000000.00,Euro,Wire,0"
     log = _load(prepare(replace(BY_HAND, operations=(*BY_HAND.operations, later))))
     assert log.usd_cents.max() == 400_000_000
 
