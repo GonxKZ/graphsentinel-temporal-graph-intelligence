@@ -53,6 +53,12 @@ CREATE INDEX tx_by_payer ON tx
 CREATE INDEX tx_by_payee ON tx
   (payee_id, minute, seq, payer_id, usd_cents, currency_received, payment_format);
 
+CREATE VIEW operation AS
+  SELECT tx.*, payer.bank AS payer_bank, payer.number AS payer_number,
+    payee.bank AS payee_bank, payee.number AS payee_number
+  FROM tx JOIN account AS payer ON payer.account_id = payer_id
+    JOIN account AS payee ON payee.account_id = payee_id;
+
 -- The same operation, as its payer sees it and as its payee does.
 CREATE VIEW sent AS
   SELECT payer_id AS account_id, 'sent' AS direction, minute, seq, payee_id AS counterparty,
