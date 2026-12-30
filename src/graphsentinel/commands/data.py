@@ -119,14 +119,18 @@ def _verify(root: Path, names: Sequence[str]) -> None:
     # All of them before deleting anything, because a name that is not there ends the order.
     manifests = {name: tables.manifest(folder / name) for name in names}
     broken: list[str] = []
+    changed = False
     for name, found in manifests.items():
         places = ((root / "downloads", found.sources), (folder / name, found.tables))
         present = sum((place / file).exists() for place, files in places for file in files)
-        changed = [path for place, files in places for path in tables.altered(place, files)]
-        if changed:
+        originals, converted = (list(tables.altered(place, files)) for place, files in places)
+        changed = changed or bool(originals or converted)
+        if converted:
             broken.append(name)
+        elif originals:
+            print(f"{name}: its tables are as they were, and they do not need the original files")
         else:
             print(f"{name}: {present} files as they were")
-    if broken:
-        order = f"`graphsentinel data prepare {' '.join(broken)}`"
-        raise UserError(f"some files had changed and have been deleted. Make the tables again: {order}")
+    if changed:
+        order = f". Make the tables again: `graphsentinel data prepare {' '.join(broken)}`" if broken else ""
+        raise UserError(f"some files had changed and have been deleted{order}")

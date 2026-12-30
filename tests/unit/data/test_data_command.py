@@ -148,6 +148,21 @@ def test_whatever_has_changed_is_deleted_and_named(
         tables.read(data / "tables" / "ibm_hi_small", "operations")
 
 
+def test_tables_do_not_need_an_original_file_that_has_changed(
+    data: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    main(["data", "prepare", "elliptic"])
+    path = data / "downloads" / "coins" / "edgelist.csv.zip"
+    path.write_bytes(path.read_bytes() + b"?")
+    capsys.readouterr()
+    assert main(["data", "verify"]) == 1
+    told = capsys.readouterr()
+    assert told.out.startswith("elliptic: its tables are as they were")
+    assert "data prepare" not in told.err  # it would answer that they were already prepared
+    assert main(["data", "verify"]) == 0
+    assert capsys.readouterr().out == "elliptic: 5 files as they were\n"
+
+
 def test_nothing_is_deleted_when_one_of_the_names_cannot_be_verified(
     data: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
