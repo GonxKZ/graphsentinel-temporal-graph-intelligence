@@ -21,8 +21,7 @@ from graphsentinel.store.schema import StoreError
 
 EPOCH: Final = datetime(1970, 1, 1, tzinfo=UTC)
 LAST: Final = datetime(9999, 1, 1, tzinfo=UTC)  # nearer to the end, UTC could need the year 10000
-# Nine times the largest of IBM. An account needs thousands of operations like it to overflow a sum.
-AMOUNT_LIMIT: Final = 10**15
+AMOUNT_LIMIT: Final = 10**15  # nine times the largest of IBM
 MINUTE: Final = 60_000_000  # microseconds
 EXACT: Final = 2**53 - 1  # the largest whole number that every reader of JSON keeps as it is
 

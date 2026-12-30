@@ -159,13 +159,14 @@ def test_what_the_model_does_not_know_has_the_code_of_the_unknown(store: Store) 
     assert (past.currency_received, past.payment_format) == (UNKNOWN, UNKNOWN)
 
 
-def test_large_amounts_are_added_without_losing_a_cent(store: Store) -> None:
-    large = 10**15
+@pytest.mark.parametrize(("large", "events"), [(10**15, 1000), (2**62, 10)])  # the last ones need 66 bits
+def test_large_amounts_are_added_without_losing_a_cent(large: int, events: int, store: Store) -> None:
+    amounts = [large + one for one in range(events)]
     with store.writing() as connection:
-        fill(connection, [Arrival(1, 0, 1, large + one, "Euro", "Wire") for one in range(1000)])
-        found = SqliteHistory(connection, VOCABULARY, 2, 1000).activity(1, Direction.SENT, 5)
+        fill(connection, [Arrival(1, 0, 1, amount, "Euro", "Wire") for amount in (*amounts, -1)])
+        found = SqliteHistory(connection, VOCABULARY, 2, events + 1).activity(1, Direction.SENT, 5)
         connection.rollback()
-    assert found == Activity(events=1000, usd_cents=1000 * large + 499_500, counterparties=1)
+    assert found == Activity(events=events + 1, usd_cents=sum(amounts), counterparties=1)
 
 
 def test_no_question_goes_to_the_table(store: Store) -> None:

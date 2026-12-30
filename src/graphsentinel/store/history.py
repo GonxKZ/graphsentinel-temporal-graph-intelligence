@@ -27,8 +27,10 @@ WHERE account_id = :account AND minute < :cut AND seq <= :graph_seq
   AND seq NOT IN (SELECT value FROM json_each(:hidden))
 ORDER BY minute DESC, seq DESC LIMIT 1
 """)
+# The sum of SQLite stops at 2^63, and an account can go past it. Its two halves cannot.
 _ACTIVITY: Final = _both("""
-SELECT count(*), coalesce(sum(max(usd_cents, 0)), 0), count(DISTINCT counterparty) FROM sent
+SELECT count(*), count(DISTINCT counterparty), coalesce(sum(max(usd_cents, 0) >> 32), 0),
+  coalesce(sum(max(usd_cents, 0) & 4294967295), 0) FROM sent
 WHERE account_id = :account AND minute >= :since AND minute < :cut AND seq <= :graph_seq
   AND seq NOT IN (SELECT value FROM json_each(:hidden))
 """)
@@ -77,7 +79,9 @@ class SqliteHistory:
 
     def activity(self, account: int, direction: Direction, minutes: int) -> Activity:
         since = self.cut - minutes
-        return Activity(*self._ask(_ACTIVITY[direction], account=account, since=since).fetchone())
+        found = self._ask(_ACTIVITY[direction], account=account, since=since).fetchone()
+        events, counterparties, high, low = found
+        return Activity(events, (high << 32) + low, counterparties)
 
     def pair_events(self, payer: int, payee: int, minutes: int) -> int:
         found = self._ask(_PAIR, payer=payer, payee=payee, since=self.cut - minutes).fetchone()
