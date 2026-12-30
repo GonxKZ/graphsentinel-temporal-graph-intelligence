@@ -1,0 +1,201 @@
+# Elliptic, version 1, published on 31 July 2019. No other version has come out, although its card was
+# corrected in December 2026 to say which columns were computed later. docs/datos/elliptic.md has the sources.
+#
+# Tables that are already made do not look at this file again. When a change here gives other tables, such as a
+# column that turns out to have been computed later, raise the version of `Manifest` in data/tables.py too.
+
+[files.columns]
+path = "elliptic/elliptic_txs_features.csv.zip"
+url = "https://www.kaggle.com/api/v1/datasets/download/ellipticco/elliptic-data-set/elliptic_bitcoin_dataset%2Felliptic_txs_features.csv"
+size = 150601883
+sha256 = "d33d62159e64b5e889f1a7ea880227c612775b58d409598855e0c4400fa52b3e"
+
+[files.classes]
+path = "elliptic/elliptic_txs_classes.csv.zip"
+url = "https://www.kaggle.com/api/v1/datasets/download/ellipticco/elliptic-data-set/elliptic_bitcoin_dataset%2Felliptic_txs_classes.csv"
+size = 925698
+sha256 = "4ca957f0ceffd5dd164e255c7d5ad9ee69a6fa64ae1dd94d6f113e5ebf3b07ba"
+
+[files.edges]
+path = "elliptic/elliptic_txs_edgelist.csv.zip"
+url = "https://www.kaggle.com/api/v1/datasets/download/ellipticco/elliptic-data-set/elliptic_bitcoin_dataset%2Felliptic_txs_edgelist.csv"
+size = 1690631
+sha256 = "a2f9f6b67a39da2d8cf87fe77b9db89571ba6d880e5dd5b5991dc45c80fa34ec"
+
+# In the order of the file, after the identifier and f1, which is the time step. The values were published
+# standardized: where `original` is known, the original value is `column * deviation + mean`. A column
+# without a meaning is one that nobody has identified.
+[columns]
+# The transaction itself.
+f2 = { available = "arrival", meaning = "sum of its outputs", original = { unit = "BTC", mean = 27.4246, deviation = 158.54 } }
+f3 = { available = "arrival", meaning = "fee", original = { unit = "BTC", mean = 0.000813415, deviation = 0.00386324 } }
+f4 = { available = "arrival" }
+f5 = { available = "arrival", meaning = "inputs", original = { unit = "inputs", mean = 2.62545, deviation = 13.3267 } }
+f6 = { available = "arrival", meaning = "outputs", original = { unit = "outputs", mean = 4.2103, deviation = 50.3778 } }
+f7 = { available = "arrival", meaning = "different addresses among its inputs", original = { unit = "addresses", mean = 2.34747, deviation = 11.9243 } }
+f8 = { available = "arrival" }
+f9 = { available = "arrival", meaning = "value of its inputs: minimum", original = { unit = "BTC", mean = 25.3574, deviation = 154.953 } }
+f10 = { available = "arrival", meaning = "value of its inputs: maximum", original = { unit = "BTC", mean = 26.6316, deviation = 157.155 } }
+f11 = { available = "arrival", meaning = "value of its inputs: standard deviation" }
+f12 = { available = "arrival", meaning = "value of its inputs: mean", original = { unit = "BTC", mean = 25.7431, deviation = 155.126 } }
+f13 = { available = "arrival", meaning = "value of its inputs: Pearson correlation with the position" }
+f14 = { available = "arrival", meaning = "value of its inputs: Spearman correlation with the position" }
+f15 = { available = "arrival", meaning = "different addresses among its outputs", original = { unit = "addresses", mean = 4.12181, deviation = 49.3958 } }
+f16 = { available = "arrival" }
+f17 = { available = "arrival", meaning = "value of its outputs: minimum", original = { unit = "BTC", mean = 0.629536, deviation = 10.9673 } }
+f18 = { available = "arrival", meaning = "value of its outputs: maximum", original = { unit = "BTC", mean = 26.3925, deviation = 154.206 } }
+f19 = { available = "arrival", meaning = "value of its outputs: standard deviation" }
+f20 = { available = "arrival", meaning = "value of its outputs: mean", original = { unit = "BTC", mean = 11.8021, deviation = 66.9569 } }
+f21 = { available = "arrival", meaning = "value of its outputs: Pearson correlation with the position" }
+f22 = { available = "arrival", meaning = "value of its outputs: Spearman correlation with the position" }
+
+# The whole life of its addresses until block 575,059, about 600 days after the last step.
+f23 = { available = "retrospective", meaning = "received by its input addresses: minimum" }
+f24 = { available = "retrospective", meaning = "received by its input addresses: maximum" }
+f25 = { available = "retrospective", meaning = "received by its input addresses: standard deviation" }
+f26 = { available = "retrospective", meaning = "received by its input addresses: mean" }
+f27 = { available = "retrospective", meaning = "received by its input addresses: Pearson correlation with the position" }
+f28 = { available = "retrospective", meaning = "received by its input addresses: Spearman correlation with the position" }
+f29 = { available = "retrospective", meaning = "sent by its input addresses: minimum" }
+f30 = { available = "retrospective", meaning = "sent by its input addresses: maximum" }
+f31 = { available = "retrospective", meaning = "sent by its input addresses: standard deviation" }
+f32 = { available = "retrospective", meaning = "sent by its input addresses: mean" }
+f33 = { available = "retrospective", meaning = "sent by its input addresses: Pearson correlation with the position" }
+f34 = { available = "retrospective", meaning = "sent by its input addresses: Spearman correlation with the position" }
+f35 = { available = "retrospective", meaning = "left in its input addresses: minimum" }
+f36 = { available = "retrospective", meaning = "left in its input addresses: maximum" }
+f37 = { available = "retrospective", meaning = "left in its input addresses: standard deviation" }
+f38 = { available = "retrospective", meaning = "left in its input addresses: mean" }
+f39 = { available = "retrospective", meaning = "left in its input addresses: Pearson correlation with the position" }
+f40 = { available = "retrospective", meaning = "left in its input addresses: Spearman correlation with the position" }
+f41 = { available = "retrospective", meaning = "transactions that pay its input addresses: minimum" }
+f42 = { available = "retrospective", meaning = "transactions that pay its input addresses: maximum" }
+f43 = { available = "retrospective", meaning = "transactions that pay its input addresses: standard deviation" }
+f44 = { available = "retrospective", meaning = "transactions that pay its input addresses: mean" }
+f45 = { available = "retrospective", meaning = "transactions that pay its input addresses: Pearson correlation with the position" }
+f46 = { available = "retrospective", meaning = "transactions that pay its input addresses: Spearman correlation with the position" }
+f47 = { available = "retrospective", meaning = "transactions that spend from its input addresses: minimum" }
+f48 = { available = "retrospective", meaning = "transactions that spend from its input addresses: maximum" }
+f49 = { available = "retrospective", meaning = "transactions that spend from its input addresses: standard deviation" }
+f50 = { available = "retrospective", meaning = "transactions that spend from its input addresses: mean" }
+f51 = { available = "retrospective", meaning = "transactions that spend from its input addresses: Pearson correlation with the position" }
+f52 = { available = "retrospective", meaning = "transactions that spend from its input addresses: Spearman correlation with the position" }
+f53 = { available = "retrospective", meaning = "lifetime of its input addresses: minimum" }
+f54 = { available = "retrospective", meaning = "lifetime of its input addresses: maximum" }
+f55 = { available = "retrospective", meaning = "lifetime of its input addresses: standard deviation" }
+f56 = { available = "retrospective", meaning = "lifetime of its input addresses: mean" }
+f57 = { available = "retrospective", meaning = "lifetime of its input addresses: Pearson correlation with the position" }
+f58 = { available = "retrospective", meaning = "lifetime of its input addresses: Spearman correlation with the position" }
+f59 = { available = "retrospective", meaning = "received by its output addresses: minimum" }
+f60 = { available = "retrospective", meaning = "received by its output addresses: maximum" }
+f61 = { available = "retrospective", meaning = "received by its output addresses: standard deviation" }
+f62 = { available = "retrospective", meaning = "received by its output addresses: mean" }
+f63 = { available = "retrospective", meaning = "received by its output addresses: Pearson correlation with the position" }
+f64 = { available = "retrospective", meaning = "received by its output addresses: Spearman correlation with the position" }
+f65 = { available = "retrospective", meaning = "sent by its output addresses: minimum" }
+f66 = { available = "retrospective", meaning = "sent by its output addresses: maximum" }
+f67 = { available = "retrospective", meaning = "sent by its output addresses: standard deviation" }
+f68 = { available = "retrospective", meaning = "sent by its output addresses: mean" }
+f69 = { available = "retrospective", meaning = "sent by its output addresses: Pearson correlation with the position" }
+f70 = { available = "retrospective", meaning = "sent by its output addresses: Spearman correlation with the position" }
+f71 = { available = "retrospective", meaning = "left in its output addresses: minimum" }
+f72 = { available = "retrospective", meaning = "left in its output addresses: maximum" }
+f73 = { available = "retrospective", meaning = "left in its output addresses: standard deviation" }
+f74 = { available = "retrospective", meaning = "left in its output addresses: mean" }
+f75 = { available = "retrospective", meaning = "left in its output addresses: Pearson correlation with the position" }
+f76 = { available = "retrospective", meaning = "left in its output addresses: Spearman correlation with the position" }
+f77 = { available = "retrospective", meaning = "transactions that pay its output addresses: minimum" }
+f78 = { available = "retrospective", meaning = "transactions that pay its output addresses: maximum" }
+f79 = { available = "retrospective", meaning = "transactions that pay its output addresses: standard deviation" }
+f80 = { available = "retrospective", meaning = "transactions that pay its output addresses: mean" }
+f81 = { available = "retrospective", meaning = "transactions that pay its output addresses: Pearson correlation with the position" }
+f82 = { available = "retrospective", meaning = "transactions that pay its output addresses: Spearman correlation with the position" }
+f83 = { available = "retrospective", meaning = "transactions that spend from its output addresses: minimum" }
+f84 = { available = "retrospective", meaning = "transactions that spend from its output addresses: maximum" }
+f85 = { available = "retrospective", meaning = "transactions that spend from its output addresses: standard deviation" }
+f86 = { available = "retrospective", meaning = "transactions that spend from its output addresses: mean" }
+f87 = { available = "retrospective", meaning = "transactions that spend from its output addresses: Pearson correlation with the position" }
+f88 = { available = "retrospective", meaning = "transactions that spend from its output addresses: Spearman correlation with the position" }
+f89 = { available = "retrospective", meaning = "lifetime of its output addresses: minimum" }
+f90 = { available = "retrospective", meaning = "lifetime of its output addresses: maximum" }
+f91 = { available = "retrospective", meaning = "lifetime of its output addresses: standard deviation" }
+f92 = { available = "retrospective", meaning = "lifetime of its output addresses: mean" }
+f93 = { available = "retrospective", meaning = "lifetime of its output addresses: Pearson correlation with the position" }
+f94 = { available = "retrospective", meaning = "lifetime of its output addresses: Spearman correlation with the position" }
+
+# The transactions that it spends from.
+f95 = { available = "arrival", meaning = "sum of the outputs of the transactions that it spends from: minimum" }
+f96 = { available = "arrival", meaning = "sum of the outputs of the transactions that it spends from: maximum" }
+f97 = { available = "arrival", meaning = "sum of the outputs of the transactions that it spends from: standard deviation" }
+f98 = { available = "arrival", meaning = "sum of the outputs of the transactions that it spends from: mean" }
+f99 = { available = "arrival", meaning = "sum of the outputs of the transactions that it spends from: Pearson correlation with the position" }
+f100 = { available = "arrival", meaning = "sum of the outputs of the transactions that it spends from: Spearman correlation with the position" }
+# f101, f102 and f104 are a date in disguise: in a later period they take values never seen before.
+f101 = { available = "arrival", meaning = "block of the transactions that it spends from: minimum", by_default = false }
+f102 = { available = "arrival", meaning = "block of the transactions that it spends from: maximum", by_default = false }
+f103 = { available = "arrival", meaning = "block of the transactions that it spends from: standard deviation", by_default = false }
+f104 = { available = "arrival", meaning = "block of the transactions that it spends from: mean", by_default = false }
+f105 = { available = "arrival", meaning = "block of the transactions that it spends from: Pearson correlation with the position", by_default = false }
+f106 = { available = "arrival", meaning = "block of the transactions that it spends from: Spearman correlation with the position", by_default = false }
+f107 = { available = "arrival", meaning = "fee of the transactions that it spends from: minimum" }
+f108 = { available = "arrival", meaning = "fee of the transactions that it spends from: maximum" }
+f109 = { available = "arrival", meaning = "fee of the transactions that it spends from: standard deviation" }
+f110 = { available = "arrival", meaning = "fee of the transactions that it spends from: mean" }
+f111 = { available = "arrival", meaning = "fee of the transactions that it spends from: Pearson correlation with the position" }
+f112 = { available = "arrival", meaning = "fee of the transactions that it spends from: Spearman correlation with the position" }
+f113 = { available = "arrival" }
+f114 = { available = "arrival" }
+f115 = { available = "arrival" }
+f116 = { available = "arrival" }
+f117 = { available = "arrival" }
+f118 = { available = "arrival" }
+f119 = { available = "arrival", meaning = "inputs of the transactions that it spends from: minimum" }
+f120 = { available = "arrival", meaning = "inputs of the transactions that it spends from: maximum" }
+f121 = { available = "arrival", meaning = "inputs of the transactions that it spends from: standard deviation" }
+f122 = { available = "arrival", meaning = "inputs of the transactions that it spends from: mean" }
+f123 = { available = "arrival", meaning = "inputs of the transactions that it spends from: Pearson correlation with the position" }
+f124 = { available = "arrival", meaning = "inputs of the transactions that it spends from: Spearman correlation with the position" }
+f125 = { available = "arrival", meaning = "outputs of the transactions that it spends from: minimum" }
+f126 = { available = "arrival", meaning = "outputs of the transactions that it spends from: maximum" }
+f127 = { available = "arrival", meaning = "outputs of the transactions that it spends from: standard deviation" }
+f128 = { available = "arrival", meaning = "outputs of the transactions that it spends from: mean" }
+f129 = { available = "arrival", meaning = "outputs of the transactions that it spends from: Pearson correlation with the position" }
+f130 = { available = "arrival", meaning = "outputs of the transactions that it spends from: Spearman correlation with the position" }
+
+# The transactions that spend from it, which come later.
+f131 = { available = "retrospective", meaning = "sum of the outputs of the transactions that spend from it: minimum" }
+f132 = { available = "retrospective", meaning = "sum of the outputs of the transactions that spend from it: maximum" }
+f133 = { available = "retrospective", meaning = "sum of the outputs of the transactions that spend from it: standard deviation" }
+f134 = { available = "retrospective", meaning = "sum of the outputs of the transactions that spend from it: mean" }
+f135 = { available = "retrospective", meaning = "sum of the outputs of the transactions that spend from it: Pearson correlation with the position" }
+f136 = { available = "retrospective", meaning = "sum of the outputs of the transactions that spend from it: Spearman correlation with the position" }
+f137 = { available = "retrospective", meaning = "block of the transactions that spend from it: minimum" }
+f138 = { available = "retrospective", meaning = "block of the transactions that spend from it: maximum" }
+f139 = { available = "retrospective", meaning = "block of the transactions that spend from it: standard deviation" }
+f140 = { available = "retrospective", meaning = "block of the transactions that spend from it: mean" }
+f141 = { available = "retrospective", meaning = "block of the transactions that spend from it: Pearson correlation with the position" }
+f142 = { available = "retrospective", meaning = "block of the transactions that spend from it: Spearman correlation with the position" }
+f143 = { available = "retrospective", meaning = "fee of the transactions that spend from it: minimum" }
+f144 = { available = "retrospective", meaning = "fee of the transactions that spend from it: maximum" }
+f145 = { available = "retrospective", meaning = "fee of the transactions that spend from it: standard deviation" }
+f146 = { available = "retrospective", meaning = "fee of the transactions that spend from it: mean" }
+f147 = { available = "retrospective", meaning = "fee of the transactions that spend from it: Pearson correlation with the position" }
+f148 = { available = "retrospective", meaning = "fee of the transactions that spend from it: Spearman correlation with the position" }
+f149 = { available = "retrospective" }
+f150 = { available = "retrospective" }
+f151 = { available = "retrospective" }
+f152 = { available = "retrospective" }
+f153 = { available = "retrospective" }
+f154 = { available = "retrospective" }
+f155 = { available = "retrospective", meaning = "inputs of the transactions that spend from it: minimum" }
+f156 = { available = "retrospective", meaning = "inputs of the transactions that spend from it: maximum" }
+f157 = { available = "retrospective", meaning = "inputs of the transactions that spend from it: standard deviation" }
+f158 = { available = "retrospective", meaning = "inputs of the transactions that spend from it: mean" }
+f159 = { available = "retrospective", meaning = "inputs of the transactions that spend from it: Pearson correlation with the position" }
+f160 = { available = "retrospective", meaning = "inputs of the transactions that spend from it: Spearman correlation with the position" }
+f161 = { available = "retrospective", meaning = "outputs of the transactions that spend from it: minimum" }
+f162 = { available = "retrospective", meaning = "outputs of the transactions that spend from it: maximum" }
+f163 = { available = "retrospective", meaning = "outputs of the transactions that spend from it: standard deviation" }
+f164 = { available = "retrospective", meaning = "outputs of the transactions that spend from it: mean" }
+f165 = { available = "retrospective", meaning = "outputs of the transactions that spend from it: Pearson correlation with the position" }
+f166 = { available = "retrospective", meaning = "outputs of the transactions that spend from it: Spearman correlation with the position" }

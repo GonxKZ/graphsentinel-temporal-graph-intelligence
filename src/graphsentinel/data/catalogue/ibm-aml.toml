@@ -1,0 +1,114 @@
+# IBM Transactions for Anti Money Laundering (AMLworld), version 8, published on 8 July 2025.
+# docs/datos/ibm-aml.md has the sources.
+
+# The variant whose first four days give exactly the vocabulary below. The others share it, so that a model
+# of one can score another.
+rates_from = "ibm_hi_small"
+
+[vocabulary]
+payment_formats = ["ACH", "Bitcoin", "Cash", "Cheque", "Credit Card", "Reinvestment", "Wire"]
+currencies = [
+  { name = "Australian Dollar", minor_units = 100, usd_cents = 0.7078142691251846 },
+  { name = "Bitcoin", minor_units = 1000000, usd_cents = 1.1882052377240346 },
+  { name = "Brazil Real", minor_units = 100, usd_cents = 0.17710085893042946 },
+  { name = "Canadian Dollar", minor_units = 100, usd_cents = 0.7579777154717044 },
+  { name = "Euro", minor_units = 100, usd_cents = 1.1717834544002388 },
+  { name = "Mexican Peso", minor_units = 100, usd_cents = 0.04729675402269187 },
+  { name = "Ruble", minor_units = 100, usd_cents = 0.012852809624087334 },
+  { name = "Rupee", minor_units = 100, usd_cents = 0.013615816131952398 },
+  { name = "Saudi Riyal", minor_units = 100, usd_cents = 0.2665884679213467 },
+  { name = "Shekel", minor_units = 100, usd_cents = 0.296120817276586 },
+  { name = "Swiss Franc", minor_units = 100, usd_cents = 1.0928961745547017 },
+  { name = "UK Pound", minor_units = 100, usd_cents = 1.291655902535212 },
+  { name = "US Dollar", minor_units = 100, usd_cents = 1.0 },
+  { name = "Yen", minor_units = 100, usd_cents = 0.009487666033607803 },
+  { name = "Yuan", minor_units = 100, usd_cents = 0.1493072144946333 },
+]
+
+# `end` is the day after the period that the official card gives. From then on only the schemes that were
+# under way go on: more than half of those operations are laundering, so they are set aside. Tables that are
+# already made do not look at it again: whoever changes it raises the version of `Manifest` in data/tables.py.
+
+[variants.ibm_hi_small]
+start = 2022-09-01
+end = 2022-09-11
+
+[variants.ibm_hi_small.operations]
+path = "ibm-aml/HI-Small_Trans.csv"
+url = "https://www.kaggle.com/api/v1/datasets/download/ealtman2019/ibm-transactions-for-anti-money-laundering-aml/HI-Small_Trans.csv?datasetVersionNumber=8"
+size = 475664283
+sha256 = "b19d39f515523373f991b689c07e11e7b0b95c17a2c27a87d91584ae16c5b040"
+
+[variants.ibm_hi_small.accounts]
+path = "ibm-aml/HI-Small_accounts.csv"
+url = "https://www.kaggle.com/api/v1/datasets/download/ealtman2019/ibm-transactions-for-anti-money-laundering-aml/HI-Small_accounts.csv?datasetVersionNumber=8"
+size = 34053187
+sha256 = "786808526e33cfc441212dd6fccda7edfc24172149bed59c6ef59b186836b014"
+
+[variants.ibm_hi_small.attempts]
+path = "ibm-aml/HI-Small_Patterns.txt"
+url = "https://www.kaggle.com/api/v1/datasets/download/ealtman2019/ibm-transactions-for-anti-money-laundering-aml/HI-Small_Patterns.txt?datasetVersionNumber=8"
+size = 323844
+sha256 = "2c546b5ce6009e73851f0139af053cf845f08bf92f3bc82fe1eb937dec2ef39b"
+
+[variants.ibm_li_small]
+start = 2022-09-01
+end = 2022-09-11
+
+[variants.ibm_li_small.operations]
+path = "ibm-aml/LI-Small_Trans.csv"
+url = "https://www.kaggle.com/api/v1/datasets/download/ealtman2019/ibm-transactions-for-anti-money-laundering-aml/LI-Small_Trans.csv?datasetVersionNumber=8"
+size = 650422357
+sha256 = "f7a9940339c78b5d1476071505b5867c0f5319640b9c4279d13f531bf965319d"
+
+[variants.ibm_li_small.accounts]
+path = "ibm-aml/LI-Small_accounts.csv"
+url = "https://www.kaggle.com/api/v1/datasets/download/ealtman2019/ibm-transactions-for-anti-money-laundering-aml/LI-Small_accounts.csv?datasetVersionNumber=8"
+size = 47248016
+sha256 = "f51322afe81859fefc58b09cae6068dbdacce78cd9dfb9ef2b693e5190ec4718"
+
+[variants.ibm_li_small.attempts]
+path = "ibm-aml/LI-Small_Patterns.txt"
+url = "https://www.kaggle.com/api/v1/datasets/download/ealtman2019/ibm-transactions-for-anti-money-laundering-aml/LI-Small_Patterns.txt?datasetVersionNumber=8"
+size = 99156
+sha256 = "734c15b7ff4be1a04a3529bd1524b92c1e8b62289d3ce4881423596ee47a208f"
+
+# Nobody here has downloaded the next two, so their content cannot be checked: only their size.
+
+[variants.ibm_hi_medium]
+start = 2022-09-01
+end = 2022-09-17
+
+[variants.ibm_hi_medium.operations]
+path = "ibm-aml/HI-Medium_Trans.csv"
+url = "https://www.kaggle.com/api/v1/datasets/download/ealtman2019/ibm-transactions-for-anti-money-laundering-aml/HI-Medium_Trans.csv?datasetVersionNumber=8"
+size = 3031783420
+
+[variants.ibm_hi_medium.accounts]
+path = "ibm-aml/HI-Medium_accounts.csv"
+url = "https://www.kaggle.com/api/v1/datasets/download/ealtman2019/ibm-transactions-for-anti-money-laundering-aml/HI-Medium_accounts.csv?datasetVersionNumber=8"
+size = 145008642
+
+[variants.ibm_hi_medium.attempts]
+path = "ibm-aml/HI-Medium_Patterns.txt"
+url = "https://www.kaggle.com/api/v1/datasets/download/ealtman2019/ibm-transactions-for-anti-money-laundering-aml/HI-Medium_Patterns.txt?datasetVersionNumber=8"
+size = 2279574
+
+[variants.ibm_hi_large]
+start = 2022-08-01
+end = 2022-11-06
+
+[variants.ibm_hi_large.operations]
+path = "ibm-aml/HI-Large_Trans.csv"
+url = "https://www.kaggle.com/api/v1/datasets/download/ealtman2019/ibm-transactions-for-anti-money-laundering-aml/HI-Large_Trans.csv?datasetVersionNumber=8"
+size = 17052760651
+
+[variants.ibm_hi_large.accounts]
+path = "ibm-aml/HI-Large_accounts.csv"
+url = "https://www.kaggle.com/api/v1/datasets/download/ealtman2019/ibm-transactions-for-anti-money-laundering-aml/HI-Large_accounts.csv?datasetVersionNumber=8"
+size = 147691860
+
+[variants.ibm_hi_large.attempts]
+path = "ibm-aml/HI-Large_Patterns.txt"
+url = "https://www.kaggle.com/api/v1/datasets/download/ealtman2019/ibm-transactions-for-anti-money-laundering-aml/HI-Large_Patterns.txt?datasetVersionNumber=8"
+size = 13807473
