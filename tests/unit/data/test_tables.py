@@ -2,13 +2,16 @@
 
 import json
 import shutil
+import signal
+import subprocess
+import sys
 from hashlib import sha256
 from pathlib import Path
 
 import polars as pl
 import pytest
 
-from graphsentinel.data import DataError, tables
+from graphsentinel.data import UNFINISHED, DataError, tables
 from graphsentinel.data.downloads import RemoteFile
 
 SOURCES = {"invented/operations.csv": "0" * 64}
@@ -55,6 +58,22 @@ def test_a_conversion_that_fails_changes_nothing(folder: Path, monkeypatch: pyte
     with pytest.raises(OSError, match="No space left"):
         tables.write(folder, {"operations": TABLE[:1]}, sources=SOURCES, counts={})
     assert [path.name for path in folder.parent.iterdir()] == ["invented"]
+    assert tables.read(folder, "operations").equals(TABLE)
+
+
+def test_a_process_that_is_killed_leaves_a_hidden_folder_and_the_tables_as_they_were(folder: Path) -> None:
+    program = """
+import os, signal, sys
+from pathlib import Path
+import polars as pl
+from graphsentinel.data import tables
+pl.DataFrame.write_parquet = lambda *_: os.kill(os.getpid(), signal.SIGKILL)
+tables.write(Path(sys.argv[1]), {"operations": pl.DataFrame({"minute": [9]})}, sources={}, counts={})
+"""
+    done = subprocess.run([sys.executable, "-c", program, folder], check=False)
+    assert done.returncode == -signal.SIGKILL
+    (left,) = [path.name for path in folder.parent.iterdir() if path != folder]
+    assert left.startswith(UNFINISHED)  # the help of the command says what it is
     assert tables.read(folder, "operations").equals(TABLE)
 
 

@@ -7,7 +7,7 @@ import pytest
 
 from graphsentinel.cli import main
 from graphsentinel.contracts.events import Currency, Vocabulary
-from graphsentinel.data import DataError, elliptic, ibm, tables
+from graphsentinel.data import UNFINISHED, DataError, elliptic, ibm, tables
 from graphsentinel.data.synthetic import synthetic_transactions
 from tests.unit.data.invented import bank, coins
 
@@ -199,6 +199,12 @@ def test_a_folder_that_cannot_be_used_ends_with_a_message(
     (data / "tables").write_bytes(b"")
     assert main(["data", *order]) == 1
     assert str(data / "tables") in capsys.readouterr().err
+
+
+def test_the_help_names_the_folder_that_a_killed_order_leaves(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit):
+        main(["data", "--help"])
+    assert f"`{UNFINISHED}`" in capsys.readouterr().out
 
 
 def test_there_can_be_nothing_to_verify(capsys: pytest.CaptureFixture[str]) -> None:

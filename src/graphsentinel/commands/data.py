@@ -8,6 +8,7 @@ import sys
 from functools import partial
 from typing import TYPE_CHECKING, Final
 
+from graphsentinel.data import UNFINISHED
 from graphsentinel.errors import UserError
 
 if TYPE_CHECKING:
@@ -25,7 +26,8 @@ MEMORY: Final = 4.5
 def configure(parser: argparse.ArgumentParser) -> None:
     parser.epilog = (
         "Everything stays in the folder that GRAPHSENTINEL_DATA names, or in `data`: the original files in "
-        "`downloads`, and what is made of them in `tables`."
+        "`downloads`, and what is made of them in `tables`. An order that is killed halfway leaves there a "
+        f"hidden folder, called `{UNFINISHED}` and something else. Delete it when no other order is running."
     )
     actions = parser.add_subparsers(required=True, metavar="action")
     listing = actions.add_parser("list", help="say which are prepared and what may be published of each one")

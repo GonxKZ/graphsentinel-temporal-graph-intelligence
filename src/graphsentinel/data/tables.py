@@ -12,7 +12,7 @@ from pydantic import ValidationError
 
 from graphsentinel.contracts.releases import Sha256
 from graphsentinel.contracts.timing import Strict
-from graphsentinel.data import DataError
+from graphsentinel.data import UNFINISHED, DataError
 from graphsentinel.data.downloads import Inside, RemoteFile, digest, obtain
 
 MANIFEST: Final = "manifest.json"
@@ -63,9 +63,13 @@ def write(
     sources: Mapping[str, str],
     counts: Mapping[str, int],
 ) -> None:
-    """Replace the folder with these tables. It appears whole or it stays as it was."""
+    """Replace the folder with these tables. The new one appears whole or it does not appear.
+
+    The old one is taken away an instant before. A process that is killed right then leaves no tables, and
+    they have to be made again.
+    """
     folder.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=folder.parent, prefix=".unfinished-") as unfinished:
+    with TemporaryDirectory(dir=folder.parent, prefix=UNFINISHED) as unfinished:
         draft = Path(unfinished) / folder.name
         draft.mkdir()
         for name, frame in frames.items():

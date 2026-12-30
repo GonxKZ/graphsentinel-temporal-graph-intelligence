@@ -19,7 +19,7 @@ from pydantic import Field, StringConstraints
 
 from graphsentinel.contracts.releases import Sha256
 from graphsentinel.contracts.timing import Strict
-from graphsentinel.data import DataError
+from graphsentinel.data import UNFINISHED, DataError
 
 _BLOCK: Final = 1024 * 1024
 _logger = logging.getLogger(__name__)
@@ -42,7 +42,7 @@ def obtain(file: RemoteFile, downloads: Path) -> Path:
         _check(path, file)
         return path
     path.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=path.parent, prefix=".unfinished-") as unfinished:
+    with TemporaryDirectory(dir=path.parent, prefix=UNFINISHED) as unfinished:
         draft = Path(unfinished) / path.name
         _download(file, draft)
         _check(draft, file)
