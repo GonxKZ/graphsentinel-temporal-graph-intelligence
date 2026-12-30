@@ -147,3 +147,39 @@ La regla está en `comparison.answers` y es la misma para todos:
 4. En otro caso, **no se distinguen**. No quiere decir que sean iguales, y por eso se da la diferencia más pequeña que se habría visto ocho de cada diez veces con ese ruido: $(t_{0{,}975;\,\nu} + t_{0{,}8;\,\nu}) \sqrt{V_b + V_s}$.
 
 Con cinco variantes que no mejoran nada, la regla da por buena alguna menos del 5 % de las veces. Lo exige una prueba con 300 mundos.
+
+## Un ejemplo con datos inventados
+
+Este experimento pasa por casi todo lo anterior con transacciones sintéticas. **No dice nada de las de verdad**: sirve para ver qué aspecto tiene un resultado. Sus preguntas están en [`experiments/smoke/transactions.toml`](../../experiments/smoke/transactions.toml), y las tablas y la gráfica las escribe `graphsentinel report`.
+
+<!-- report: summary smoke/transactions metrics=average_precision,roc_auc,ece,relative_cost_10 -->
+
+| Variante | Puntúa | AP ↑ | ROC-AUC ↑ | ECE ↓ | Coste relativo, 10 a 1 ↓ |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `neighbours` | pasos 5–6 y 7–8 | 0,604 [0,346; 0,862] | 0,870 | 0,275 (1 ventana de 2) | 0,746 (1 ventana de 2) |
+| `neighbours-on-arrival` | pasos 5–6 y 7–8 | 0,630 [0,182; 1,078] | 0,873 | 0,261 (1 ventana de 2) | 0,638 (1 ventana de 2) |
+| `alone` | pasos 5–6 y 7–8 | 0,527 [0,144; 0,910] | 0,849 | 0,286 (1 ventana de 2) | 0,878 (1 ventana de 2) |
+| `shuffled-edges` | pasos 5–6 y 7–8 | 0,537 [0,224; 0,850] | 0,817 | 0,316 (1 ventana de 2) | 0,842 (1 ventana de 2) |
+| `shuffled-labels` | pasos 5–6 y 7–8 | 0,305 [0,045; 0,565] | 0,625 | 0,314 (1 ventana de 2) | 1,000 (1 ventana de 2) |
+| `unknown-as-licit` | pasos 5–6 y 7–8 | 0,582 [0,259; 0,905] | 0,850 | 0,286 (1 ventana de 2) | 0,771 (1 ventana de 2) |
+
+<!-- /report -->
+
+<!-- report: comparisons smoke/transactions -->
+
+| Pregunta | Se espera | Respuesta | Métrica | Diferencia e intervalo del 95 % | p corregida | Se cumple en | Se habría visto desde |
+| --- | --- | --- | --- | ---: | ---: | ---: | ---: |
+| ¿Ayuda mirar a las vecinas? | `neighbours` gana a `alone` | No se distinguen | AP ↑ | +0,077 [−0,110; +0,265] | 0,240 | 2 de 2 | 0,238 |
+| ¿Importa cuáles son, y no solo cuántas? | `neighbours` gana a `shuffled-edges` | No se distinguen | AP ↑ | +0,067 [−0,001; +0,136] | 0,106 | 2 de 2 | 0,094 |
+| Con las clases barajadas, ¿se queda en lo que saca el azar? | `shuffled-labels` no llega a 0,100 | No se distinguen | AP normalizada ↑ | +0,052 [−0,143; +0,246] | 0,836 | 0 de 2 | 0,264 |
+| ¿Hace daño contar las desconocidas como lícitas? | `unknown-as-licit` pierde con `neighbours` | No se distinguen | AP ↑ | −0,022 [−0,085; +0,041] | 0,836 | 1 de 2 | 0,086 |
+
+<!-- /report -->
+
+Con cuatro pasos y tres semillas no se distingue nada, y el resultado lo dice en lugar de dar un ganador. En la gráfica, un punto hueco es una pregunta sin responder.
+
+<!-- report: differences smoke/transactions family=graph file=../../results/smoke/transactions.svg -->
+
+![Diferencia de AP, con su intervalo del 95 %](../../results/smoke/transactions.svg)
+
+<!-- /report -->
