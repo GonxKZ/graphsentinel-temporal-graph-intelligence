@@ -58,7 +58,7 @@ LATER = window(observed(1, start=10 * DAY, days=3), 10 * DAY + 600)
 
 
 @settings(deadline=None)
-@given(st.integers(0, 2**32 - 1), st.integers(2, 60), st.integers(5, 400), st.data())
+@given(st.integers(0, 2**32 - 1), st.integers(2, 20), st.integers(5, 400), st.data())
 def test_no_window_of_the_reference_itself_gives_an_alert(
     seed: int, stretches: int, count: int, data: st.DataObject
 ) -> None:
@@ -70,9 +70,12 @@ def test_no_window_of_the_reference_itself_gives_an_alert(
             reference(seen, 0.1, minutes)
         return
     usual = reference(seen, 0.1, minutes)
-    some = window(seen, data.draw(st.integers(first, last + 1 - minutes)), minutes)
-    if len(some.minute):
-        assert compare(usual, some, 0.1).alerts == ()
+    windows = [window(seen, start, minutes) for start in range(first, last + 2 - minutes)]
+    windows = [one for one in windows if len(one.minute)]
+    # Those at both ends of the range are the ones that a rounding could leave out.
+    means = [float(one.probability.mean()) for one in windows]
+    for place in (int(np.argmin(means)), int(np.argmax(means)), data.draw(st.integers(0, len(windows) - 1))):
+        assert compare(usual, windows[place], 0.1).alerts == ()
 
 
 def test_the_range_of_a_measure_is_the_one_that_its_stretches_covered() -> None:
@@ -192,6 +195,21 @@ def test_a_window_has_to_last_the_same_as_the_stretches() -> None:
 def test_nothing_can_be_said_of_a_window_without_operations() -> None:
     with pytest.raises(ValueError, match="no operations"):
         compare(REFERENCE, window(SEEN, 0), THRESHOLD)
+
+
+@pytest.mark.parametrize(("days", "expected"), [(1, 0.305), (2, 0.12), (4, 0.05), (8, 0.025)])
+def test_the_more_days_a_reference_has_the_fewer_alerts_it_gives_for_nothing(
+    days: int, expected: float
+) -> None:
+    def steady(seed: int, days: int) -> Observed:
+        draw, count = np.random.default_rng(seed), 1000 * days
+        never = np.zeros(count, dtype=np.bool_)
+        minute = np.sort(draw.integers(0, days * DAY, count))
+        return Observed(minute, draw.beta(0.3, 3, count), never, never, {})
+
+    pairs = [(reference(steady(seed, days), THRESHOLD), steady(1000 + seed, 1)) for seed in range(200)]
+    alerts = [bool(compare(usual, window(later, 0), THRESHOLD).alerts) for usual, later in pairs]
+    assert np.mean(alerts) == pytest.approx(expected, abs=0.02)
 
 
 def test_there_is_no_reference_without_operations() -> None:

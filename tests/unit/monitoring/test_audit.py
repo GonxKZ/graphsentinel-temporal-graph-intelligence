@@ -9,14 +9,16 @@ from scipy.stats import hypergeom
 from graphsentinel.monitoring.audit import Audit, Reviewed, audited_sensitivity
 
 # Operations under the threshold, illicit ones among them, audits and illicit ones over the threshold.
-# The first rows look like one step of Elliptic; the last ones, like one working day of IBM.
+# Then, how often the exact interval and the usual one hold the truth, and the exact one with the median
+# result. The first rows look like one step of Elliptic; the last ones, like one working day of IBM.
 WORLDS = [
-    (3900, 32, 25, 48),
-    (3900, 32, 100, 48),
-    (3900, 32, 400, 48),
-    (39_000, 560, 1000, 240),
-    (478_000, 192, 1000, 288),
-    (478_000, 192, 20_000, 288),
+    ((3900, 32, 25, 48), (0.983, 0.187, 0.08, 1.00)),
+    ((3900, 32, 100, 48), (0.992, 0.566, 0.18, 0.98)),
+    ((3900, 32, 400, 48), (0.987, 0.854, 0.36, 0.89)),
+    ((39_000, 560, 1000, 240), (0.970, 0.941, 0.21, 0.45)),
+    ((478_000, 192, 1000, 288), (0.992, 0.331, 0.14, 1.00)),
+    ((478_000, 192, 6000, 288), (0.989, 0.908, 0.33, 0.94)),
+    ((478_000, 192, 20_000, 288), (0.972, 0.900, 0.43, 0.78)),
 ]
 COUNT = st.integers(0, 40)
 
@@ -25,7 +27,7 @@ def holds(found: Audit, truth: float) -> bool:
     return found.bounds.low <= truth <= found.bounds.high
 
 
-@pytest.mark.parametrize(("under", "missed", "audits", "caught"), WORLDS)
+@pytest.mark.parametrize(("under", "missed", "audits", "caught"), [world for world, _ in WORLDS])
 def test_the_interval_is_right_at_least_95_times_out_of_100(
     under: int, missed: int, audits: int, caught: int
 ) -> None:
@@ -38,18 +40,24 @@ def test_the_interval_is_right_at_least_95_times_out_of_100(
     assert times[right].sum() / times.sum() >= 0.95
 
 
-def test_the_same_without_drawing_lots_adding_every_possible_result() -> None:
-    for under, missed, audits, caught in WORLDS:
-        chance = hypergeom(under, missed, audits)
-        possible = [hit for hit in range(min(missed, audits) + 1) if chance.pmf(hit) > 1e-12]
-        right = [
-            holds(
-                audited_sensitivity(Reviewed(caught, 0), Reviewed(hit, audits - hit), under),
-                caught / (caught + missed),
-            )
-            for hit in possible
-        ]
-        assert sum(chance.pmf(hit) for hit, one in zip(possible, right, strict=True) if one) >= 0.95
+@pytest.mark.parametrize(("world", "expected"), WORLDS)
+def test_the_exact_interval_keeps_its_promise_and_the_usual_one_does_not(
+    world: tuple[int, int, int, int], expected: tuple[float, float, float, float]
+) -> None:
+    """Add up the chance of every result instead of drawing lots."""
+    under, missed, audits, caught = world
+    chance, truth = hypergeom(under, missed, audits), caught / (caught + missed)
+    hits = np.arange(min(missed, audits) + 1)
+    found = [audited_sensitivity(Reviewed(caught, 0), Reviewed(int(h), audits - int(h)), under) for h in hits]
+    exact = chance.pmf(hits)[[holds(one, truth) for one in found]].sum()
+    part = hits / audits
+    error = 1.96 * np.sqrt(part * (1 - part) / audits)
+    low, high = (caught / (caught + under * np.maximum(part + side, 0)) for side in (error, -error))
+    usual = chance.pmf(hits)[(low <= truth) & (truth <= high)].sum()
+    middle = found[int(chance.median())].bounds
+    assert (exact, usual) == pytest.approx(expected[:2], abs=0.001)
+    assert (middle.low, middle.high) == pytest.approx(expected[2:], abs=0.005)
+    assert exact >= 0.95 > usual
 
 
 def test_it_is_still_right_when_part_of_the_verdicts_are_missing() -> None:
