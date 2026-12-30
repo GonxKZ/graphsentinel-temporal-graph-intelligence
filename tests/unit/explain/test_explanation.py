@@ -62,6 +62,24 @@ def test_an_event_that_the_others_make_unnecessary_is_not_in_the_counterfactual(
     assert found.counterfactual == (PAST[1], PAST[2])
 
 
+def test_an_event_that_lowers_the_score_stays_even_if_the_alert_would_end_without_it() -> None:
+    # Any of the two is enough for an alert, and both together score less than the second one alone.
+    weights, pairs = {PAST[0]: 0.35, PAST[1]: 0.5}, {frozenset(PAST[:2]): -0.45}
+    model = ByEvent(LOG, weights, 0.3, pairs)
+    found = explain(model, OPERATION, VIEW)
+    assert [(one.event, one.delta) for one in found.events[:2]] == [
+        (PAST[0], pytest.approx(-0.1)),
+        (PAST[1], pytest.approx(0.05)),
+    ]
+    assert model.assess(OPERATION, VIEW.without(frozenset(PAST[:2]))).probability < 0.3
+    assert found.counterfactual is None
+
+
+def test_a_score_right_at_the_threshold_is_still_an_alert() -> None:
+    model = ByEvent(LOG, {PAST[0]: 0.25, PAST[1]: 0.25}, threshold=0.1 + 0.25)  # what is left with one
+    assert explain(model, OPERATION, VIEW).counterfactual == (PAST[0], PAST[1])
+
+
 def test_the_fidelity_is_that_of_the_first_five_events_of_the_list() -> None:
     model = ByEvent(LOG, {event: 0.02 * place for place, event in enumerate(PAST[:8])})
     found, case = (
