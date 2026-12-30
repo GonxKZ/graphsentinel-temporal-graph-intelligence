@@ -34,6 +34,7 @@ Además, es fácil engañarse sin querer. Basta con mirar la prueba dos veces, c
 
 - Cambiar una métrica o añadir una pregunta es volver a juzgar, sin entrenar nada.
 - Cambiar una línea del código que aprende obliga a entrenar otra vez, aunque el resultado vaya a ser el mismo. Un módulo que se importa cuenta entero.
+- Las versiones de las bibliotecas no están en la huella: al actualizar una no se repite todo. Cada registro lleva las suyas, y el resultado avisa si se mezclan.
 - `data/runs/` crece y nadie lo limpia. Se puede borrar: lo que falte se vuelve a hacer.
 - Otro equipo no puede volver a juzgar sin entrenar antes, porque las puntuaciones se quedan donde se hicieron. Hay datos que no se pueden repartir, y una puntuación por transacción es un dato más.
 

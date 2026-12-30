@@ -239,6 +239,21 @@ def test_code_that_is_in_no_commit_is_told(
     assert any("in no commit" in note for note in result.notes) is dirty
 
 
+def test_trainings_with_different_libraries_are_told(
+    root: Path, library: Library, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = experiment(root)
+    assert not any("versions" in note for note in judged(path, library)[1].notes)
+
+    def packages() -> dict[str, str]:
+        return {"python": "3.12.0", "numpy": "0.1"}
+
+    monkeypatch.setattr("graphsentinel.provenance.packages", packages)
+    experiment(root, text=SMALL.replace("hops = 0", "hops = 2"))
+    (told,) = (note for note in judged(path, library)[1].notes if "versions" in note)
+    assert told == "these trainings were done with different versions of numpy, python"
+
+
 def test_a_result_is_written_with_one_line_for_each_thing(root: Path, library: Library) -> None:
     _, result = judged(experiment(root), library)
     path = root / "results" / "area" / "small.json"

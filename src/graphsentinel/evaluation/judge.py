@@ -12,6 +12,7 @@ from graphsentinel.components import DATASETS
 from graphsentinel.contracts.arrays import Floats, Ints, Mask
 from graphsentinel.contracts.events import Truth
 from graphsentinel.contracts.releases import Calibration
+from graphsentinel.contracts.runs import Provenance
 from graphsentinel.evaluation import ExperimentError
 from graphsentinel.evaluation.blocks import blocks, span, stretches
 from graphsentinel.evaluation.calibration import CALIBRATORS, Calibrator
@@ -108,8 +109,7 @@ class Judge:
             for metric in metrics:
                 self._measured(metric, planned)  # now, while its samples are in memory
         records = tuple(_done(request).record for request in plan.requests())
-        if any(one.provenance.dirty for one in records):
-            notes.append("some of these trainings were done with code that is in no commit")
+        notes += _origins([one.provenance for one in records])
         return ExperimentResult(
             experiment=str(plan.place),
             file_sha256=plan.sha256,
@@ -263,6 +263,15 @@ class Judge:
                 f"{where}: {seems:.1%} of the targets seem illicit without looking at any class, and the "
                 f"calibrator learnt from {learnt:.1%}. Its probabilities may no longer hold"
             )
+
+
+def _origins(found: Sequence[Provenance]) -> Iterator[str]:
+    """Tell what makes some trainings hard to repeat, or to compare with the others."""
+    if any(one.dirty for one in found):
+        yield "some of these trainings were done with code that is in no commit"
+    names = [name for name, _ in {pair for one in found for pair in one.packages.items()}]
+    if mixed := sorted({name for name in names if names.count(name) > 1}):
+        yield f"these trainings were done with different versions of {', '.join(mixed)}"
 
 
 def _done(request: Request) -> Run:
