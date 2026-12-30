@@ -5,8 +5,10 @@ import warnings
 import torch
 from torch import Tensor, nn
 
-with warnings.catch_warnings():
+with warnings.catch_warnings(), torch.random.fork_rng():  # pyright: ignore[reportUnknownMemberType]
     # Version 2.8.1 calls torch.jit.script while it loads, and PyTorch 2.15 warns that it will disappear.
+    # If a test runs it on a GPU, it also draws random numbers there. A training loads it after fixing the
+    # seed, so without `fork_rng` the first one of a process would not be the same as the next.
     warnings.simplefilter("ignore", FutureWarning)
     from torch_geometric.nn import (  # pyright: ignore[reportMissingTypeStubs]  # it brings no types
         GATv2Conv,
