@@ -41,9 +41,8 @@ def device() -> torch.device:
 
 def seeded(seed: int) -> torch.Generator:
     """Fix every source of chance of PyTorch. The same seed gives the same weights, also on the GPU."""
-    os.environ.setdefault(
-        "CUBLAS_WORKSPACE_CONFIG", ":4096:8"
-    )  # without it, CUDA refuses to repeat a product
+    # Without this variable, CUDA refuses to repeat a product of matrices.
+    os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
     torch.use_deterministic_algorithms(True)
     torch.manual_seed(seed)  # pyright: ignore[reportUnknownMemberType]  # untyped in PyTorch
     return torch.Generator().manual_seed(seed)

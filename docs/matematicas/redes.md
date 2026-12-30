@@ -183,7 +183,7 @@ logit_v = aᵀ LayerNorm(e_v) + c
 
 ## Repetir un entrenamiento
 
-`seeded` fija la semilla y activa `torch.use_deterministic_algorithms(True)`, con el que PyTorch se niega a usar una operación que no dé siempre lo mismo. CUDA necesita además `CUBLAS_WORKSPACE_CONFIG=:4096:8`. En el mismo equipo, la misma semilla da los mismos pesos, bit a bit. Entre la CPU y la GPU, o entre dos procesadores distintos, cambian las últimas cifras.
+`seeded` fija la semilla y activa `torch.use_deterministic_algorithms(True)`, con el que PyTorch se niega a usar una operación que no dé siempre lo mismo. CUDA necesita además `CUBLAS_WORKSPACE_CONFIG=:4096:8`. En el mismo equipo, la misma semilla da los mismos pesos, bit a bit. La CPU y la GPU no aprenden los mismos, porque cada una sortea el dropout a su manera; con unos pesos ya aprendidos, sus puntuaciones se distinguen en menos de una diezmilésima. Lo comprueba `test_on_the_gpu.py`, que solo se ejecuta donde hay una tarjeta.
 
 [dirgnn]: https://arxiv.org/abs/2305.10498
 [gcn]: https://arxiv.org/abs/1609.02907

@@ -1,4 +1,4 @@
-"""What every layer keeps, whatever it computes, and what each one computes."""
+"""What every layer keeps, whatever it computes."""
 
 from dataclasses import replace
 
