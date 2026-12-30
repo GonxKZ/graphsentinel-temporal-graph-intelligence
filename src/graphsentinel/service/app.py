@@ -30,7 +30,7 @@ from graphsentinel.service.analysis import Analyst
 from graphsentinel.service.logs import LOGGER, failure
 from graphsentinel.service.problems import Problem, tell
 from graphsentinel.service.security import Tokens, read_key, read_tokens
-from graphsentinel.store.schema import Store, out_of_reach
+from graphsentinel.store.schema import Store, out_of_reach, usable
 
 BODY_LIMIT: Final = 64 * 1024
 # FastAPI describes each request to OpenTelemetry, with its path, and the path of an account has its number.
@@ -89,8 +89,10 @@ def open_service(settings: ServiceSettings) -> FastAPI:
             )
     tokens = read_tokens(settings.secrets.tokens)
     audit_key, session_key = read_key(settings.secrets.audit_key), read_key(settings.secrets.session_key)
-    store = Store.open(settings.store, arrival.manifest.vocabulary.currencies)
-    return build(Analyst(store, arrival, close, audit_key), tokens, session_key)
+    with usable(settings.store):  # the models and the key are written down in it
+        store = Store.open(settings.store, arrival.manifest.vocabulary.currencies)
+        analyst = Analyst(store, arrival, close, audit_key)
+    return build(analyst, tokens, session_key)
 
 
 def build(analyst: Analyst, tokens: Tokens, session_key: bytes) -> FastAPI:

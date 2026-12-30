@@ -17,6 +17,7 @@ def configure(parser: argparse.ArgumentParser) -> None:
 
 def run(_: argparse.Namespace) -> int:
     from graphsentinel.components import DATASETS, DETECTORS
+    from graphsentinel.errors import UserError
     from graphsentinel.provenance import code_version, hardware, packages
     from graphsentinel.settings import data_root
 
@@ -40,8 +41,12 @@ def run(_: argparse.Namespace) -> int:
         print(machine.gpu)
 
     print(f"\nData in {root.absolute()}")
-    for state, wanted in (("made", True), ("not made yet", False)):
-        folders = [name for name in FOLDERS if (root / name).is_dir() is wanted]
+    try:
+        made = [name for name in FOLDERS if (root / name).is_dir()]
+    except OSError as error:
+        raise UserError(f"{error.filename}: {error.strerror}") from error
+    missing = [name for name in FOLDERS if name not in made]
+    for state, folders in (("made", made), ("not made yet", missing)):
         if folders:
             print(f"  {state}: {', '.join(folders)}")
     print(f"Data sets: {', '.join(DATASETS.names())}")

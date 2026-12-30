@@ -31,18 +31,20 @@ def run(options: argparse.Namespace) -> int:
     from graphsentinel.service.security import Token, Tokens, digest, read_tokens
 
     path, secret = options.file, token_urlsafe(32)
-    known = read_tokens(path) if path.exists() else Tokens()
     try:
+        known = read_tokens(path) if path.exists() else Tokens()
         new = Token(name=options.name, sha256=digest(secret), permissions=frozenset(options.permission))
         Tokens(tokens=(*known.tokens, new))
+        with path.open("a", encoding="utf-8") as file:
+            file.write(
+                f'\n[[tokens]]\nname = "{new.name}"\nsha256 = "{new.sha256}"\n'
+                f"permissions = {json.dumps(sorted(new.permissions))}\n"
+            )
     except ValidationError as error:
         told = (one["msg"].removeprefix("Value error, ") for one in error.errors())
         raise UserError("; ".join(told)) from error
-    with path.open("a", encoding="utf-8") as file:
-        file.write(
-            f'\n[[tokens]]\nname = "{new.name}"\nsha256 = "{new.sha256}"\n'
-            f"permissions = {json.dumps(sorted(new.permissions))}\n"
-        )
+    except OSError as error:
+        raise UserError(f"{path}: {error.strerror}") from error
     read_tokens(path)  # what the service will do
     print(secret)
     return 0

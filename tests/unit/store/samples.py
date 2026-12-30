@@ -1,8 +1,15 @@
 """Small operations and analyses, for the tests of the store and of the service."""
 
+import os
+import resource
 import sqlite3
+from collections.abc import Generator
+from contextlib import contextmanager
 from datetime import date
+from pathlib import Path
 from typing import Final
+
+import pytest
 
 from graphsentinel.contracts.events import Currency, Vocabulary
 from graphsentinel.contracts.releases import Calibration, ReleaseManifest, ReviewPolicy, TrainedOn
@@ -119,3 +126,28 @@ def analysed(
 ) -> StoredAnalysis:
     values = {"cut": operation.minute, "graph_seq": operation.seq, **changes}
     return save_analysis(connection, operation.seq, "m-1", score, detail(), NOW, **values)
+
+
+AS_ANYBODY: Final = pytest.mark.skipif(os.geteuid() == 0, reason="root writes anywhere")
+WRONG_FOLDERS: Final = ("a file", pytest.param("closed", marks=AS_ANYBODY))
+
+
+def wrong_folder(place: Path, kind: str) -> Path:
+    """Return a folder where nobody can write, or something that is no folder."""
+    found = place / kind
+    if kind == "closed":
+        found.mkdir(mode=0o500)
+    else:
+        found.write_text("")
+    return found
+
+
+@contextmanager
+def disk_of(size: int) -> Generator[None]:
+    """Let nobody write past that byte of a file, as if the disk ended there."""
+    before, most = resource.getrlimit(resource.RLIMIT_FSIZE)
+    resource.setrlimit(resource.RLIMIT_FSIZE, (size, most))
+    try:
+        yield
+    finally:
+        resource.setrlimit(resource.RLIMIT_FSIZE, (before, most))

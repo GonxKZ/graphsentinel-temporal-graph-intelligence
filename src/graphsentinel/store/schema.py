@@ -195,6 +195,26 @@ def _code(error: Exception) -> int:
     return int(getattr(error, "sqlite_errorcode", 0)) & 0xFF
 
 
+@contextmanager
+def usable(path: Path, otherwise: str | None = None) -> Generator[None]:
+    """Tell in one line, and not with a traceback, that a file cannot be used, or its folder or its disk.
+
+    If they can and SQLite refuses what the file has inside, `otherwise` says what that means.
+    """
+    try:
+        yield
+    except OSError as error:
+        raise StoreError(f"{error.filename or path}: {error.strerror or error}") from error
+    except sqlite3.DatabaseError as error:
+        if out_of_reach(error):
+            closed = _code(error) in {sqlite3.SQLITE_CANTOPEN, sqlite3.SQLITE_READONLY}
+            why = ". SQLite has to write in it and in its folder, even to read" if closed else ""
+            raise StoreError(f"{path}: {error}{why}") from error
+        if otherwise is None:
+            raise
+        raise StoreError(f"{path} {otherwise}: {error}") from error
+
+
 class Store:
     """One connection that writes, one thread at a time, and a few that only read."""
 
@@ -214,20 +234,19 @@ class Store:
             raise StoreError(
                 f"SQLite {sqlite3.sqlite_version} can corrupt a database in WAL mode: use the Python of uv"
             )
-        if currencies is not None:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.touch(mode=0o600)  # it holds account numbers; SQLite gives its other files the same mode
-        elif not path.exists():
-            raise StoreError(f"{path} does not exist")
-        try:
-            if _version(path) not in ({VERSION} if currencies is None else {VERSION, None}):
-                raise StoreError(f"{path} is not a store of this version of the program")
-            store = cls(path)
-        except sqlite3.DatabaseError as error:
-            raise StoreError(f"{path} is not a store: {error}") from error
-        if currencies is not None:
-            store._create(currencies)
-        store._read_rates()
+        with usable(path):
+            if currencies is not None:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch(mode=0o600)  # it holds account numbers; SQLite gives its other files the same mode
+            elif not path.exists():
+                raise StoreError(f"{path} does not exist")
+            with usable(path, "is not a store"):
+                if _version(path) not in ({VERSION} if currencies is None else {VERSION, None}):
+                    raise StoreError(f"{path} is not a store of this version of the program")
+                store = cls(path)
+            if currencies is not None:
+                store._create(currencies)
+            store._read_rates()
         if currencies is not None:
             store.check_rates(currencies)
         return store
@@ -293,23 +312,24 @@ class Store:
 
     def copy(self, path: Path) -> None:
         """Copy the file while it is being used. The copy appears whole, or it does not appear."""
-        if path.exists():
-            raise StoreError(f"{path} already exists, and a copy is never written over another file")
-        path.parent.mkdir(parents=True, exist_ok=True)
-        unfinished = path.with_name(f"{path.name}.unfinished")
-        unfinished.touch(mode=0o600)
-        with self.reading() as source, closing(sqlite3.connect(unfinished)) as target:
-            source.backup(target)  # in one step: by parts, each write of others would start it again
-        unfinished.rename(path)
+        with usable(path):
+            if path.exists():
+                raise StoreError(f"{path} already exists, and a copy is never written over another file")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            unfinished = path.with_name(f"{path.name}.unfinished")
+            unfinished.touch(mode=0o600)
+            try:
+                with self.reading() as source, closing(sqlite3.connect(unfinished)) as target:
+                    source.backup(target)  # in one step: by parts, each write of others would start it again
+                unfinished.rename(path)
+            finally:
+                unfinished.unlink(missing_ok=True)  # the disk may be full
 
     def check(self) -> None:
         """Read the whole file, and refuse it if it is damaged or if something points to what is not there."""
-        try:
-            with self.reading() as connection:
-                wrong = [one for (one,) in connection.execute("PRAGMA integrity_check") if one != "ok"]
-                lost = connection.execute("PRAGMA foreign_key_check").fetchall()
-        except sqlite3.DatabaseError as error:
-            raise StoreError(f"{self.path} is damaged: {error}") from error
+        with usable(self.path, "is damaged"), self.reading() as connection:
+            wrong = [one for (one,) in connection.execute("PRAGMA integrity_check") if one != "ok"]
+            lost = connection.execute("PRAGMA foreign_key_check").fetchall()
         if wrong or lost:
             told = (*wrong, *(f"a row of {row['table']} points to nothing" for row in lost))
             raise StoreError(f"{self.path} is damaged: {told[0]}")

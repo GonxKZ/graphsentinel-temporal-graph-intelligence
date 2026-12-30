@@ -63,7 +63,7 @@ def _import(options: argparse.Namespace) -> int:
     from graphsentinel.releases import ReleasedModel
     from graphsentinel.settings import data_root
     from graphsentinel.store.importing import import_history
-    from graphsentinel.store.schema import Store
+    from graphsentinel.store.schema import Store, usable
 
     source = DATASETS.load(options.data)
     if source.raw is None:
@@ -72,7 +72,8 @@ def _import(options: argparse.Namespace) -> int:
     batches = source.raw(data_root() / "tables", int(options.until.timestamp()) // 60)
     store = Store.open(options.file, model.manifest.vocabulary.currencies)
     try:
-        count = import_history(store, batches, time.time_ns() // 1000)
+        with usable(options.file):
+            count = import_history(store, batches, time.time_ns() // 1000)
     finally:
         store.close()
     print(f"{options.file} has a history of {count:,} operations, all before {options.until.isoformat()}")

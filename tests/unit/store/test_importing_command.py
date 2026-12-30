@@ -10,6 +10,7 @@ from graphsentinel.data.synthetic import START, synthetic_events
 from graphsentinel.store.operations import last_seq
 from graphsentinel.store.schema import Store
 from tests.support.releases import released
+from tests.unit.store.samples import WRONG_FOLDERS, disk_of, wrong_folder
 
 
 @pytest.fixture(scope="module")
@@ -57,3 +58,26 @@ def test_it_says_what_it_cannot_do(release: Path, tmp_path: Path, capsys: pytest
     assert "already has operations" in capsys.readouterr().err
     with pytest.raises(SystemExit, match="2"):
         imported(file, release, "yesterday")
+
+
+@pytest.mark.parametrize("folder", WRONG_FOLDERS)
+def test_a_store_that_cannot_be_made_is_told_in_one_line(
+    folder: str, release: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    place = wrong_folder(tmp_path, folder)
+    assert imported(place / "service.sqlite3", release, "2023-11-15") == 1
+    told = capsys.readouterr().err
+    assert told.startswith(f"graphsentinel: {place}")
+    assert told.count("\n") == 1
+
+
+def test_a_history_that_does_not_fit_leaves_an_empty_store(
+    release: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    file = tmp_path / "service.sqlite3"
+    with disk_of(256 * 1024):  # the tables fit, and six days of operations do not
+        assert imported(file, release, "2023-11-20") == 1
+    told = capsys.readouterr().err
+    assert told.startswith(f"graphsentinel: {file}: ")
+    assert told.count("\n") == 1
+    assert imported(file, release, "2023-11-15") == 0

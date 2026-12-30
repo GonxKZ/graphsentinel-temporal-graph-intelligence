@@ -9,7 +9,15 @@ import pytest
 from graphsentinel.cli import main
 from graphsentinel.store.reviews import Decision, Draw, Source, decide, open_case, seals
 from graphsentinel.store.schema import Store
-from tests.unit.store.samples import NOW, analysed, stored
+from tests.unit.store.samples import (
+    AS_ANYBODY,
+    NOW,
+    WRONG_FOLDERS,
+    analysed,
+    disk_of,
+    stored,
+    wrong_folder,
+)
 
 
 @pytest.fixture
@@ -80,3 +88,44 @@ def test_an_operation_without_its_account_is_found(
         connection.execute("DELETE FROM account WHERE account_id = 3")
     assert main(["store", "verify", str(copy)]) == 1
     assert "a row of tx points to nothing" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("folder", WRONG_FOLDERS)
+def test_a_copy_that_cannot_be_made_is_told_in_one_line(
+    folder: str, decided: Store, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    place = wrong_folder(tmp_path, folder)
+    assert main(["store", "backup", str(decided.path), str(place / "monday.sqlite3")]) == 1
+    told = capsys.readouterr().err
+    assert told.startswith(f"graphsentinel: {place}")
+    assert told.count("\n") == 1
+
+
+def test_a_copy_that_does_not_fit_leaves_nothing_behind(
+    decided: Store, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    copy = tmp_path / "copies" / "monday.sqlite3"
+    with disk_of(3 * 4096):
+        assert main(["store", "backup", str(decided.path), str(copy)]) == 1
+    told = capsys.readouterr().err
+    assert told.startswith(f"graphsentinel: {copy}")
+    assert told.count("\n") == 1
+    assert list(copy.parent.iterdir()) == []
+
+
+@AS_ANYBODY
+def test_a_whole_copy_in_a_closed_folder_is_not_said_to_be_wrong(
+    decided: Store, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    copy = tmp_path / "copies" / "monday.sqlite3"
+    decided.copy(copy)
+    copy.parent.chmod(0o500)
+    try:
+        assert main(["store", "verify", str(copy)]) == 1
+    finally:
+        copy.parent.chmod(0o700)
+    told = capsys.readouterr().err
+    assert "not a store" not in told
+    assert "is damaged" not in told
+    assert "SQLite has to write in it and in its folder" in told
+    assert main(["store", "verify", str(copy)]) == 0

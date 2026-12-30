@@ -87,6 +87,7 @@ def test_it_starts_with_a_real_release(folder: Path) -> None:
         ("/audit.key", "/nothing.key", "nothing.key"),
         ("/session.key", "/nothing.key", "nothing.key"),
         ("/release", "/nothing", "nothing"),
+        ("/store/service.sqlite3", "/audit.key/service.sqlite3", "audit.key"),  # it goes through a file
         (
             'audit_key_id = "test"',
             'audit_key_id = "test"\nclose = "{folder}/release"',

@@ -7,6 +7,7 @@ import pytest
 from graphsentinel.cli import main
 from graphsentinel.commands.tokens import PERMISSIONS
 from graphsentinel.service.security import Permission, read_tokens
+from tests.unit.store.samples import WRONG_FOLDERS, wrong_folder
 
 
 @pytest.fixture
@@ -58,6 +59,18 @@ def test_a_wrong_token_leaves_the_list_as_it_was(
     assert reason in told.err
     assert "Value error" not in told.err
     assert (told.out, path.read_text()) == ("", before)
+
+
+@pytest.mark.parametrize("folder", ["nothing", *WRONG_FOLDERS])
+def test_a_list_that_cannot_be_written_is_told_in_one_line(
+    folder: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    place = tmp_path / folder if folder == "nothing" else wrong_folder(tmp_path, folder)
+    path = place / "tokens.toml"
+    assert create(path, "bank", "ingest") == 1
+    told = capsys.readouterr()
+    assert told.err.startswith(f"graphsentinel: {path}: ")
+    assert (told.out, told.err.count("\n")) == ("", 1)
 
 
 def test_what_somebody_wrote_in_the_list_stays(path: Path) -> None:

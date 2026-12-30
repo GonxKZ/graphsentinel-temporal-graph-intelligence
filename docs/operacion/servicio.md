@@ -180,9 +180,9 @@ docker compose exec service graphsentinel store verify /data/copies/lunes.sqlite
 docker compose cp service:/data/copies/lunes.sqlite3 .
 ```
 
-La copia se hace con el servicio en marcha, y sale entera o no sale. No uses `cp` sobre el fichero: parte de los datos puede estar todavía en el diario que SQLite deja a su lado.
+La copia se hace con el servicio en marcha, y sale entera o no sale: si no cabe, no deja restos. No uses `cp` sobre el fichero: parte de los datos puede estar todavía en el diario que SQLite deja a su lado.
 
-`verify` lee la copia entera, comprueba que no esté dañada y que ninguna decisión haya cambiado, y escribe la huella de la última (`Last seal`). Guárdala en otro sitio. Quien pueda escribir en el fichero puede volver a sellarlo todo, y eso solo se ve con `store verify FICHERO --expect HUELLA`.
+`verify` lee la copia entera, comprueba que no esté dañada y que ninguna decisión haya cambiado, y escribe la huella de la última (`Last seal`). Guárdala en otro sitio. Quien pueda escribir en el fichero puede volver a sellarlo todo, y eso solo se ve con `store verify FICHERO --expect HUELLA`. SQLite escribe en la carpeta aunque solo vaya a leer, así que una copia guardada donde no se puede escribir hay que llevarla antes a otro sitio.
 
 Para volver a una copia, ponla con otro nombre, cambia `store` en la configuración y crea de nuevo el contenedor:
 
