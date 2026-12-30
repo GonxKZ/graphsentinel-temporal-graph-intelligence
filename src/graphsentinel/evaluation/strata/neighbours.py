@@ -1,4 +1,7 @@
-"""How many transactions of its step are joined to one, whichever of both spends."""
+"""How many transactions of its step are joined to one, whichever of both spends.
+
+Spending two outputs of the same transaction does not make two neighbours.
+"""
 
 from typing import Final
 
@@ -13,8 +16,9 @@ STARTS: Final = (1, 3, 10)
 
 
 def _split(graph: TransactionGraph, targets: Ints, _: Scene) -> Ints:
-    ends = np.concatenate([graph.spent, graph.spender])
-    return placed(np.bincount(ends, minlength=len(graph))[targets], STARTS)
+    pairs = np.sort(np.stack([graph.spent, graph.spender]), axis=0)
+    others = np.unique(pairs[:, pairs[0] < pairs[1]], axis=1)
+    return placed(np.bincount(others.ravel(), minlength=len(graph))[targets], STARTS)
 
 
 STRATUM = Stratum(_split, named(STARTS), TransactionGraph)

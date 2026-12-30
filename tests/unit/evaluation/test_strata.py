@@ -67,6 +67,17 @@ def test_neighbours_count_both_ends() -> None:
     assert set(split("neighbours", alone, 1)) == {"0"}
 
 
+def test_a_transaction_that_spends_two_outputs_of_another_has_one_neighbour() -> None:
+    # Every edge is there twice, and once more with its ends exchanged. Nobody is a neighbour of itself.
+    spent, spender = GRAPH.spent, GRAPH.spender
+    more = replace(
+        GRAPH,
+        spent=np.concatenate([spent, spent, spender, [5]]),
+        spender=np.concatenate([spender, spender, spent, [5]]),
+    )
+    assert split("neighbours", more, 1) == split("neighbours", GRAPH, 1)
+
+
 def test_who_spends_from_a_known_illicit_transaction() -> None:
     # 1 spends from 0, 3 and 4 spend from 2, and both are illicit. 5 spends from 3, which is licit.
     assert split("spent_illicit", GRAPH, 1) == ["no", "yes", "no", "yes", "yes", "no"]
