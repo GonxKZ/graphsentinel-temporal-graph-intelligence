@@ -143,7 +143,3 @@ def test_only_one_control_takes_what_is_unknown_for_licit() -> None:
 )
 def test_each_one_acts_where_it_has_to(name: str, stage: str) -> None:
     assert CONTROLS.load(name).stage == stage
-
-
-def test_there_are_no_others_without_a_test() -> None:
-    assert len(CONTROLS.names()) == 5

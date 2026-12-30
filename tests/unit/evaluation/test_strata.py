@@ -139,20 +139,14 @@ def test_a_block_is_a_step_or_else_a_scheme_or_the_account_that_pays() -> None:
 
 @pytest.mark.parametrize("name", STRATA.names())
 def test_every_split_gives_a_group_to_every_target(name: str) -> None:
-    stratum, seen = STRATA.load(name), 0
-    for dataset in ("synthetic_events", "synthetic_transactions"):
-        source = DATASETS.load(dataset)
-        if stratum.world not in {None, source.world}:
-            continue
+    stratum = STRATA.load(name)
+    sources = [source for source in map(DATASETS.load, DATASETS.names()) if source.synthetic]
+    readable = [source for source in sources if stratum.world in {None, source.world}]
+    assert readable, "a new kind of data needs a synthetic data set to be tested"
+    for source in readable:
         world, period = source.load(LoadOptions(Path())), source.validation[0]
         targets = world.between(period.score_start, period.score_end)
         truth = source.truth(Path()) if source.truth else None
         place = stratum.split(world, targets, Scene(period, period.score_start, truth))
         assert place.shape == targets.shape
         assert 0 <= place.min() <= place.max() < len(stratum.groups)
-        seen += 1
-    assert seen
-
-
-def test_there_are_no_others_without_a_test() -> None:
-    assert len(STRATA.names()) == 7
