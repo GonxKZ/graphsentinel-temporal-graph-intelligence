@@ -105,7 +105,7 @@ def _verify(options: argparse.Namespace) -> int:
         store.close()
     if options.expect and options.expect not in found:
         raise StoreError(f"no decision of {options.file} has that seal: some were removed or sealed again")
-    print(f"{options.file} is whole: {count:,} operations, and {len(found):,} decisions as they were sealed")
+    print(f"{options.file} is whole. Operations: {count:,}. Decisions, as they were sealed: {len(found):,}.")
     if found:
         print(f"Last seal: {found[-1]}")
     return 0

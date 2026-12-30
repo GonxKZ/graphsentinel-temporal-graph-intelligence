@@ -363,8 +363,8 @@ def _group(
         accounts=len(group.accounts),
         expected_illicit=group.expected_illicit,
         density=group.density,
-        first_minute=group.first_minute,
-        last_minute=group.last_minute,
+        first_time=instant(group.first_minute * MINUTE),
+        last_time=instant(group.last_minute * MINUTE),
         usd_cents=group.usd_cents,
         truncated=truncated or not reached.issuperset(waiting),
     )

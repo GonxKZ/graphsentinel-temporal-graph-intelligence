@@ -221,7 +221,7 @@ def test_its_group_joins_the_risky_operations_that_share_accounts(analyst: Analy
     assert group is not None
     assert group.latest == ("t-1", "t-2", "t-3")
     assert (group.operations, group.accounts, group.usd_cents) == (3, 4, 140)
-    assert (group.first_minute, group.last_minute) == (START, START + 4)
+    assert (group.first_time, group.last_time) == (instant(START * MINUTE), instant((START + 4) * MINUTE))
     assert group.expected_illicit == pytest.approx(sum(scores))
     assert group.density == pytest.approx(sum(scores) / 3)
     assert not group.truncated

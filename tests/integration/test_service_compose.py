@@ -129,7 +129,7 @@ def test_nothing_is_missing_after_somebody_kills_it(composed: Composed) -> None:
         repeated = reviewer.post(reviews, json=decision, headers={"Idempotency-Key": "k"})
         assert (repeated.status_code, repeated.json()["version"]) == (200, 1)
     told = composed.order("exec", "-T", "service", "graphsentinel", "store", "verify", STORE)
-    assert "and 1 decisions as they were sealed" in told
+    assert "Decisions, as they were sealed: 1." in told
 
 
 def test_it_can_only_write_where_its_data_are(composed: Composed) -> None:

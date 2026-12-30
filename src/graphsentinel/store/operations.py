@@ -277,8 +277,8 @@ class Group(Strict):
     accounts: int
     expected_illicit: float
     density: float
-    first_minute: int
-    last_minute: int
+    first_time: datetime
+    last_time: datetime
     usd_cents: int
     truncated: bool  # it goes on, but nobody followed it further
 

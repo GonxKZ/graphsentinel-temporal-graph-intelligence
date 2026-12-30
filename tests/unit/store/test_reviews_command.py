@@ -34,7 +34,7 @@ def test_a_copy_can_be_checked_with_a_seal_that_was_kept(
     with decided.reading() as connection:
         known = seals(connection)
     told = capsys.readouterr().out
-    assert "is whole: 2 operations, and 3 decisions as they were sealed" in told
+    assert "is whole. Operations: 2. Decisions, as they were sealed: 3." in told
     assert told.splitlines()[-1] == f"Last seal: {known[-1]}"
     assert main(["store", "verify", str(copy), "--expect", known[1]]) == 0  # of any decision
     assert main(["store", "verify", str(copy), "--expect", "0" * 64]) == 1
