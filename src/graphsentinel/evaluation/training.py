@@ -85,7 +85,7 @@ def _learn(request: Request, library: Library) -> tuple[Detector[Any], FitReport
 
 
 def _score(request: Request, library: Library, detector: Detector[Any]) -> tuple[Ints, Floats]:
-    """Score every target whose wait fits in the window. What comes after the window is not even loaded."""
+    """Score every target whose wait fits in the window. The detector never gets what comes after it."""
     period = request.period
     world = library.load(request.scored_on, retrospective=request.retrospective).world
     seen = _changed(world.before(period.score_end), request, "scoring")
