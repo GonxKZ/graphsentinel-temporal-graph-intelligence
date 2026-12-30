@@ -127,7 +127,9 @@ def test_original_files_that_are_gone_are_not_missed(data: Path, capsys: pytest.
     assert capsys.readouterr().out == "elliptic: 3 files as they were\n"
 
 
-def test_whatever_has_changed_is_deleted_and_named(data: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_whatever_has_changed_is_deleted_and_named(
+    data: Path, capsys: pytest.CaptureFixture[str], caplog: pytest.LogCaptureFixture
+) -> None:
     main(["data", "prepare", "elliptic", "ibm_hi_small"])
     capsys.readouterr()
     changed = [
@@ -138,13 +140,24 @@ def test_whatever_has_changed_is_deleted_and_named(data: Path, capsys: pytest.Ca
     for path in changed:
         path.write_bytes(path.read_bytes() + b"?")
     assert main(["data", "verify"]) == 1
-    told = capsys.readouterr().err
     for path in changed:
         assert not path.exists()
-        assert str(path) in told
-    assert "graphsentinel data prepare elliptic ibm_hi_small" in told
+        assert f"Deleting {path}: it has changed" in caplog.messages
+    assert "`graphsentinel data prepare elliptic ibm_hi_small`" in capsys.readouterr().err
     with pytest.raises(DataError, match=r"lacks accounts\.parquet"):
         tables.read(data / "tables" / "ibm_hi_small", "operations")
+
+
+def test_nothing_is_deleted_when_one_of_the_names_cannot_be_verified(
+    data: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    main(["data", "prepare", "elliptic"])
+    path = data / "tables" / "elliptic" / "edges.parquet"
+    path.write_bytes(path.read_bytes() + b"?")
+    capsys.readouterr()
+    assert main(["data", "verify", "elliptic", "ibm_hi_small"]) == 1
+    assert "ibm_hi_small has no tables yet" in capsys.readouterr().err
+    assert path.exists()
 
 
 def test_there_can_be_nothing_to_verify(capsys: pytest.CaptureFixture[str]) -> None:

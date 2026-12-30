@@ -116,17 +116,17 @@ def _verify(root: Path, names: Sequence[str]) -> None:
     names = names or sorted(path.name for path in folder.glob("[!.]*") if (path / tables.MANIFEST).exists())
     if not names:
         print("Nothing has been prepared yet")
-    broken: dict[str, list[str]] = {}
-    for name in names:
-        found = tables.manifest(folder / name)
+    # All of them before deleting anything, because a name that is not there ends the order.
+    manifests = {name: tables.manifest(folder / name) for name in names}
+    broken: list[str] = []
+    for name, found in manifests.items():
         places = ((root / "downloads", found.sources), (folder / name, found.tables))
         present = sum((place / file).exists() for place, files in places for file in files)
-        changed = [str(path) for place, files in places for path in tables.altered(place, files)]
+        changed = [path for place, files in places for path in tables.altered(place, files)]
         if changed:
-            broken[name] = changed
+            broken.append(name)
         else:
             print(f"{name}: {present} files as they were")
     if broken:
-        deleted = ", ".join(path for paths in broken.values() for path in paths)
         order = f"`graphsentinel data prepare {' '.join(broken)}`"
-        raise UserError(f"these files had changed and have been deleted: {deleted}. Make them again: {order}")
+        raise UserError(f"some files had changed and have been deleted. Make the tables again: {order}")

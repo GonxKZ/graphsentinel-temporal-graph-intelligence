@@ -102,5 +102,6 @@ def altered(folder: Path, expected: Mapping[str, str]) -> Iterator[Path]:
     for name, sha256 in expected.items():
         path = folder / name
         if path.exists() and digest(path) != sha256:
+            _logger.warning("Deleting %s: it has changed", path)  # now, because what comes next may fail
             path.unlink()
             yield path

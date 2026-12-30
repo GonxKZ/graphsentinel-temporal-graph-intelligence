@@ -97,6 +97,21 @@ def test_a_file_that_has_changed_is_deleted_and_named(folder: Path) -> None:
         tables.read(folder, "operations")
 
 
+def test_an_altered_file_that_cannot_be_deleted_is_told_too(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    # It stays there, and whoever loads the tables would read it.
+    def refuse(path: Path) -> None:
+        raise PermissionError(13, "Permission denied", str(path))
+
+    expected, path = tables.manifest(folder).tables, folder / "operations.parquet"
+    path.write_bytes(b"?")
+    monkeypatch.setattr(Path, "unlink", refuse)
+    with pytest.raises(PermissionError):
+        list(tables.altered(folder, expected))
+    assert caplog.messages == [f"Deleting {path}: it has changed"]
+
+
 class Conversion:
     """Counts how many times the original files are converted."""
 
@@ -133,11 +148,15 @@ def test_tables_are_enough_without_their_original_files(tmp_path: Path) -> None:
     assert conversion.times == 1
 
 
-def test_an_altered_table_is_converted_again(tmp_path: Path) -> None:
+def test_an_altered_table_is_converted_again_and_told(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
     conversion = Conversion(tmp_path)
     conversion.prepare()
-    (conversion.folder / "minutes.parquet").write_bytes(b"?")
+    path = conversion.folder / "minutes.parquet"
+    path.write_bytes(b"?")
     conversion.prepare()
+    assert f"Deleting {path}: it has changed" in caplog.messages
     assert conversion.times == 2
     assert tables.read(conversion.folder, "minutes")["minute"].to_list() == [1, 2]
 
