@@ -45,6 +45,10 @@ types: ## Check the types with Pyright in its strict mode
 test: ## Run the tests that need neither Docker nor a GPU, and tell which lines they do not reach
 	$(RUN) pytest --cov --cov-report=term-missing:skip-covered
 
+.PHONY: experiments
+experiments: ## Run the small experiments, or go on with them, and leave their results in build/
+	$(RUN) graphsentinel experiments run experiments/smoke/*.toml --results build/results
+
 .PHONY: package
 package: ## Build the package and run its demonstration in an empty environment
 	rm -rf dist
