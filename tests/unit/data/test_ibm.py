@@ -129,6 +129,19 @@ def test_two_attempts_can_have_an_operation_that_says_the_same(prepare: Prepare)
     assert (attempts.event.tolist(), attempts.attempt.tolist()) == ([2, 3], [0, 1])
 
 
+def test_the_operations_of_an_attempt_come_together(prepare: Prepare) -> None:
+    one, two, three, four = (
+        f"2022/09/03 00:0{i},0010,A00000001,0020,B00000001,1.00,Euro,1.00,Euro,Wire,1" for i in range(4)
+    )
+    attempts = (
+        *("BEGIN LAUNDERING ATTEMPT - CYCLE", four, one, "END LAUNDERING ATTEMPT - CYCLE"),
+        *("BEGIN LAUNDERING ATTEMPT - STACK", three, two, "END LAUNDERING ATTEMPT - STACK"),
+    )
+    files = replace(BY_HAND, operations=(*BY_HAND.operations, one, two, three, four), attempts=attempts)
+    found = ibm.truth(NAME, prepare(files)).attempts
+    assert (found.attempt.tolist(), found.event.tolist()) == ([0, 0, 1, 1], [2, 5, 3, 4])
+
+
 def test_what_is_set_aside_is_counted(prepare: Prepare) -> None:
     counts = ibm.tables.manifest(prepare(BY_HAND) / NAME).counts
     assert counts == {
@@ -162,6 +175,24 @@ def test_the_order_of_the_original_files_changes_nothing(seed: int, prepare: Pre
     for name in ("operations.parquet", "accounts.parquet", "attempts.parquet"):
         first, *others = ((folder / name).read_bytes() for folder in converted)
         assert others == [first, first]
+
+
+def test_the_operations_of_a_minute_go_by_the_hash_of_what_they_say(prepare: Prepare) -> None:
+    # An operation is named by its position. If the hash, or the text that is hashed, were another one, all of
+    # them would change their names, and `Manifest.version` would have to be raised. These orders come from
+    # the definition in ADR 0004 and `hashlib`.
+    ends = "0010,A00000001,0020,B00000001"
+    at_once = [
+        f"2022/09/03 00:00,{ends},0.0{cents},US Dollar,0.0{cents},US Dollar,Cash,{kind}"
+        for cents in range(1, 9)
+        for kind in (0, 1)
+    ]
+    log = _load(prepare(replace(BY_HAND, operations=(*BY_HAND.operations, *at_once))))
+    minute = log.between(FIRST + 2 * DAY, FIRST + 2 * DAY + 1)
+    assert log.usd_cents[minute].tolist() == [1, 1, 3, 3, 2, 2, 6, 6, 5, 5, 7, 7, 4, 4, 8, 8]
+    # Of the two that only differ in their class, the last bit of their hash says which one goes first.
+    first = log.labels.select(minute)[1][::2]
+    assert first.tolist() == [True, True, True, True, True, False, True, True]
 
 
 def test_the_class_of_an_operation_does_not_move_it(prepare: Prepare) -> None:
