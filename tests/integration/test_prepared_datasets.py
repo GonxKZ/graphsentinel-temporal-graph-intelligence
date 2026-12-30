@@ -1,7 +1,7 @@
 """From the original files to the detectors: with invented files here, and with the real ones if asked.
 
 `pytest -m slow -s tests/integration/test_prepared_datasets.py` reads the tables that `graphsentinel data
-prepare elliptic ibm_hi_small ibm_li_small` leaves in `GRAPHSENTINEL_DATA`, and takes up to 6 GB of memory.
+prepare elliptic ibm_hi_small ibm_li_small` leaves in `GRAPHSENTINEL_DATA`, and takes up to 4 GB of memory.
 """
 
 import shutil
@@ -332,6 +332,8 @@ def test_the_order_of_the_original_files_leaves_no_trace(
     variants = {name: variant.model_copy(update=unnamed)}
     monkeypatch.setattr(ibm, "catalogue", lambda: known.model_copy(update={"variants": variants}))
     ibm.prepare(name, tmp_path, tmp_path / "tables")
+    for file in parts.values():
+        (tmp_path / file.path).unlink()  # pytest keeps the folder, and this is more than half a gigabyte
     ours, theirs = (tables.manifest(root / name) for root in (tmp_path / "tables", real))
     assert ours.sources != theirs.sources
     assert ours.tables == theirs.tables
@@ -435,7 +437,11 @@ def test_the_original_names_give_the_same_log_once_they_are_numbered(real: Path)
 
 
 def _precision[W: World](detector: Detector[W], world: W, period: Period, delay: int) -> float:
-    """Learn when training ends, without the classes that were still to be known, and score what follows."""
+    """Learn when training ends, without the classes that were still to be known, and score what follows.
+
+    Both tests that call it grow their trees with one thread. The figure is then the same every time, and
+    on a busy machine several threads lose their time waiting for each other.
+    """
     window = TrainingWindow(period.train_start, period.train_end, period.train_end - delay)
     detector.fit(world.before(period.train_end), window, seed=0)
     seen = world.before(period.score_end)
@@ -445,18 +451,20 @@ def _precision[W: World](detector: Detector[W], world: W, period: Period, delay:
 
 @pytest.mark.slow
 def test_boosting_does_on_elliptic_what_can_be_done_without_looking_ahead(real: Path) -> None:
-    trees, means = TransactionBoostingParams(hops=0), list[float]()
-    for retrospective in (False, True):
+    params, means = TransactionBoostingParams(hops=0, trees=TreeSettings(threads=1)), list[float]()
+    for retrospective, delay in ((False, 0), (False, 1), (True, 1)):
         graph = elliptic.load(LoadOptions(real, retrospective=retrospective))
         found = [
-            _precision(TransactionBoosting(trees, Timing()), graph, period, delay=1)
+            _precision(TransactionBoosting(params, Timing()), graph, period, delay)
             for period in DATASETS.load("elliptic").validation
         ]
         means.append(float(np.mean(found)))
-        periods = ", ".join(f"{precision:.3f}" for precision in found)
-        print(f"elliptic: average precision {means[-1]:.3f} with {len(graph.names)} columns ({periods})")
-    assert 0.78 <= means[0] <= 0.85
-    assert means[1] > 0.9  # what looking ahead looks like
+        columns, periods = len(graph.names), ", ".join(f"{precision:.3f}" for precision in found)
+        print(f"elliptic: average precision {means[-1]:.3f} ({periods}), {columns} columns, delay {delay}")
+    at_once, late, looking_ahead = means
+    assert 0.78 <= at_once <= 0.85  # a range that was measured without any delay
+    assert late < at_once
+    assert looking_ahead > 0.9
 
 
 class _WithoutHistory(EventBoosting):
@@ -472,7 +480,8 @@ class _WithoutHistory(EventBoosting):
 def test_boosting_does_on_amlworld_what_can_be_done_by_counting(real: Path) -> None:
     log = ibm.load("ibm_hi_small", LoadOptions(real))
     period = DATASETS.load("ibm_hi_small").validation[1]
-    params = EventBoostingParams(trees=TreeSettings(trees=600, learning_rate=0.03, licit_fraction=0.1))
+    trees = TreeSettings(trees=600, learning_rate=0.03, licit_fraction=0.1, threads=1)
+    params = EventBoostingParams(trees=trees)
     alone, counting = (
         _precision(detector(params, Timing()), log, period, delay=DAY)
         for detector in (_WithoutHistory, EventBoosting)
