@@ -2,13 +2,14 @@
 
 import sqlite3
 import threading
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import AbstractContextManager
 from pathlib import Path
 
 import pytest
 
 from graphsentinel.contracts.events import Currency
-from graphsentinel.store.schema import Store, StoreError
+from graphsentinel.store.schema import READERS, Store, StoreError
 
 EURO = Currency(name="Euro", minor_units=100, usd_cents=1.1)
 UNRATED = Currency(name="Token", minor_units=1, usd_cents=None)
@@ -212,6 +213,24 @@ def test_only_one_thread_writes_at_a_time(store: Store) -> None:
         thread.join()
     with store.reading() as connection:
         assert len(rows(connection, "account")) == 200
+
+
+@pytest.mark.parametrize("using", [Store.writing, Store.reading])
+def test_it_is_closed_when_nobody_is_using_it(
+    using: Callable[[Store], AbstractContextManager[sqlite3.Connection]], store: Store
+) -> None:
+    """SQLite would end the whole process if somebody closed a connection under the thread that uses it."""
+    end = threading.Thread(target=store.close)
+    with using(store) as connection:
+        end.start()
+        end.join(0.2)
+        assert end.is_alive()
+        assert rows(connection, "account") == []
+    end.join(60)
+    assert not end.is_alive()
+    for _ in range(READERS + 1):  # and nobody is left waiting for a connection
+        with pytest.raises(sqlite3.ProgrammingError, match="closed"), store.reading():
+            pass
 
 
 def test_every_connection_works_as_it_was_asked_to(store: Store) -> None:

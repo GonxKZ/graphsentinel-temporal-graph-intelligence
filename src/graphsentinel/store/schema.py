@@ -243,9 +243,11 @@ class Store:
         connection = self._idle.get()
         try:
             connection.execute("BEGIN")
-            yield connection
+            try:
+                yield connection
+            finally:
+                connection.rollback()
         finally:
-            connection.rollback()
             self._idle.put(connection)
 
     @contextmanager
@@ -283,8 +285,14 @@ class Store:
             raise StoreError(f"{self.path} is damaged: {told[0]}")
 
     def close(self) -> None:
-        for connection in (*self._readers, self._writer):
-            connection.close()
+        """Wait for those who are using it: closing a connection under a thread ends the whole process."""
+        for _ in self._readers:
+            self._idle.get()
+        with self._lock:
+            for connection in (*self._readers, self._writer):
+                connection.close()
+        for reader in self._readers:
+            self._idle.put(reader)  # whoever asks now gets an error, and does not wait for ever
 
 
 def _version(path: Path) -> int | None:
