@@ -11,6 +11,7 @@ from typing import Any
 import numpy as np
 import pytest
 
+from graphsentinel.contracts.arrays import Ints
 from graphsentinel.contracts.explanations import Explanation
 from graphsentinel.contracts.history import Activity, Direction
 from graphsentinel.contracts.signals import RiskSettings, ScoredEvents
@@ -168,35 +169,33 @@ def test_a_model_that_answers_nonsense_has_failed(nonsense: float, analyst: Anal
 
 
 def test_the_risk_around_it_comes_from_the_operations_that_it_could_see(analyst: Analyst) -> None:
-    first = analyst.receive(sent(0.1, "t-1", payer=1, payee=2, minute=0)).operation
-    analyst.receive(sent(0.2, "t-2", payer=2, payee=1, minute=3))
-    analyst.receive(sent(0.4, "t-3", payer=3, payee=1, minute=4))
+    earlier = [
+        analyst.receive(sent(0.1, "t-1", payer=1, payee=2, minute=0)),
+        analyst.receive(sent(0.2, "t-2", payer=2, payee=1, minute=3)),
+        analyst.receive(sent(0.4, "t-3", payer=3, payee=1, minute=4)),
+    ]
     analyst.receive(sent(0.2, "t-4", payer=1, payee=2, minute=9))  # later than the next one
     answer = analyst.receive(sent(0.25, "t-5", payer=1, payee=2, minute=7))
 
-    def events(*rows: tuple[int, int, float]) -> ScoredEvents:
-        seq, minute = (np.array([row[place] for row in rows], dtype=np.int64) for place in (0, 1))
-        ends = np.full(len(rows), first.payer_id), np.full(len(rows), first.payee_id)
-        score = np.array([row[2] for row in rows])
-        return ScoredEvents(seq, minute + START, *ends, usd_cents=seq, probability=score)
+    def whole(name: str) -> Ints:
+        return np.array([getattr(one.operation, name) for one in earlier], dtype=np.int64)
 
-    # The scores of t-2 and t-3 already count one and two earlier operations.
-    third = 0.4 + 2 / 100
-    payer = account_risk(
-        events((1, 0, 0.1), (2, 3, 0.21), (3, 4, third)), first.payer_id, START + 7, SETTINGS
+    seen = ScoredEvents(
+        event=whole("seq"),
+        minute=whole("minute"),
+        payer=whole("payer_id"),
+        payee=whole("payee_id"),
+        usd_cents=whole("usd_cents"),
+        probability=np.array([one.analysis.score for one in earlier]),
     )
-    payee = account_risk(events((1, 0, 0.1), (2, 3, 0.21)), first.payee_id, START + 7, SETTINGS)
+    now = answer.operation.minute
+    payer = account_risk(seen, answer.operation.payer_id, now, SETTINGS)
+    payee = account_risk(seen, answer.operation.payee_id, now, SETTINGS)
+    assert (payer.events, payee.events) == (3, 2)
+
     signals = answer.analysis.detail.signals
-    assert (signals.payer.risk, signals.payer.interval, signals.payer.events) == (
-        payer.risk,
-        payer.interval,
-        3,
-    )
-    assert (signals.payee.risk, signals.payee.interval, signals.payee.events) == (
-        payee.risk,
-        payee.interval,
-        2,
-    )
+    for one, risk in ((signals.payer, payer), (signals.payee, payee)):
+        assert (one.risk, one.interval, one.events) == (risk.risk, risk.interval, risk.events)
     both = relation_risk(payer, payee, 1)
     assert (signals.relation.risk, signals.relation.earlier_events) == (both.risk, 1)  # from 1 to 2, only t-1
     assert signals.group is None  # it is not risky enough: 0.28

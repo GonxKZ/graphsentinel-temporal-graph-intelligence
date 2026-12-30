@@ -49,6 +49,8 @@ def test_it_says_what_it_cannot_do(release: Path, tmp_path: Path, capsys: pytest
     assert "manifest.json cannot be read" in capsys.readouterr().err
     assert imported(file, release, "2023-11-20", data="nothing") == 1
     assert "nothing" in capsys.readouterr().err
+    assert imported(file, release, "2023-11-20", data="synthetic_transactions") == 1
+    assert "does not keep the operations as they were sent" in capsys.readouterr().err
     assert not file.exists()
     assert imported(file, release, "2023-11-15") == 0
     assert imported(file, release, "2023-11-16") == 1

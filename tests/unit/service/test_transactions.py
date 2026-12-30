@@ -157,15 +157,20 @@ def test_only_the_last_operations_are_told(service: Service) -> None:
 def test_the_explanation_of_an_alert_is_ready_before_anybody_asks(store: Store) -> None:
     model = toy()
     with serving(store, model) as service:
-        quiet = service.send(body(0.3))["analysis_id"]
-        alert = service.send(body(0.6, "t-2", minute=5))["analysis_id"]
+        quiet = service.send(body(0.49, minute=9))["analysis_id"]
+        first = service.send(body(0.6, "t-2", payer=3, payee=4))["analysis_id"]
+        for number in (1, 2):
+            service.send(body(0, f"late-{number}"))
+        again = service.ask("sender", "POST", "/v1/transactions/t-1/analyses", json={"moment": "arrival"})
+        second = again.json()["analysis_id"]  # with two more in its past, it is an alert too
         limit = time.monotonic() + 60
-        while not _explained(store, alert):
-            assert time.monotonic() < limit, "nobody has explained the alert"
+        while not (_explained(store, first) and _explained(store, second)):
+            assert time.monotonic() < limit, "nobody has explained the alerts"
             time.sleep(0.01)
         assert not _explained(store, quiet)
         asked = model.asked
-        service.read("reader", "/v1/transactions/t-2")
+        for number in (1, 2):
+            service.read("reader", f"/v1/transactions/t-{number}")
         assert model.asked == asked
 
 

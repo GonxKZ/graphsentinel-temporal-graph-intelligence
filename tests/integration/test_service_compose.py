@@ -31,11 +31,12 @@ class Composed:
 
     def __init__(self, secrets: Path) -> None:
         self.secrets, self.tokens = secrets, dict[str, str]()
+        self.settings = ROOT / "config" / "service.toml"
 
     def order(self, *arguments: str) -> str:
         program = ["docker", "compose", "--project-name", "graphsentinel-tests-service", *arguments]
-        places = {"GRAPHSENTINEL_SECRETS": str(self.secrets), "GRAPHSENTINEL_PORT": "0"}
-        environment = {**os.environ, **places}
+        places = {"GRAPHSENTINEL_SECRETS": self.secrets, "GRAPHSENTINEL_CONFIG": self.settings}
+        environment = {**os.environ, **places, "GRAPHSENTINEL_PORT": "0"}
         done = subprocess.run(program, cwd=ROOT, env=environment, capture_output=True, text=True, check=False)
         assert done.returncode == 0, done.stderr
         return done.stdout.strip()
@@ -53,8 +54,8 @@ class Composed:
         )
         self.tokens[permission] = self.order("run", "--rm", *mine, "demo", *create)
 
-    def start(self) -> None:
-        self.order("up", "--detach", "--wait", "service")
+    def start(self, *options: str) -> None:
+        self.order("up", "--detach", "--wait", *options, "service")
 
     def client(self, permission: str) -> httpx.Client:
         address = self.order("port", "service", "8000")  # it changes each time that the service starts
@@ -147,3 +148,42 @@ def test_its_log_tells_each_request_and_no_account(composed: Composed) -> None:
     lines = [json.loads(line) for line in composed.order("logs", "--no-log-prefix", "service").splitlines()]
     assert {"/v1/transactions", "/readyz"} <= {line.get("route") for line in lines}
     assert "S00" not in json.dumps(lines)  # every account of these operations begins like that
+
+
+def test_a_copy_that_was_kept_outside_can_take_its_place(composed: Composed, tmp_path: Path) -> None:
+    *_, kept, lost = operations()  # the first ones have been sent already
+    copy, folder = tmp_path / "monday.sqlite3", "/data/copies"
+
+    def send(operation: dict[str, Any]) -> httpx.Response:
+        with composed.client("ingest") as client:
+            return client.post("/v1/transactions", json=operation)
+
+    before = send(kept)
+    composed.order(
+        "exec", "-T", "service", "graphsentinel", "store", "backup", STORE, f"{folder}/{copy.name}"
+    )
+    composed.order("cp", f"service:{folder}/{copy.name}", str(copy))
+    assert send(lost).status_code == 201
+
+    composed.order("stop", "service")
+    composed.order("cp", "--archive", str(copy), f"service:/data/store/{copy.name}")
+    settings = composed.settings.read_text(encoding="utf-8")
+    composed.settings = tmp_path / "service.toml"
+    composed.settings.write_text(settings.replace(STORE, f"/data/store/{copy.name}"), encoding="utf-8")
+    composed.start("--force-recreate")
+    after = send(kept)
+    assert (after.status_code, after.json()) == (200, before.json())
+    assert send(lost).status_code == 201  # it arrived after the copy was made
+
+
+def test_a_token_opens_nothing_once_it_is_out_of_the_list(composed: Composed, tmp_path: Path) -> None:
+    file, new = composed.secrets / "tokens.toml", tmp_path / "tokens.toml"
+    first, *others = file.read_text(encoding="utf-8").split("\n[[tokens]]\n")
+    kept = [one for one in others if 'name = "ingest"' not in one]
+    new.write_text("\n[[tokens]]\n".join([first, *kept]), encoding="utf-8")
+    new.replace(file)  # as an editor does: it is another file with the same name
+    composed.order("restart", "service")
+    composed.start()
+    with composed.client("ingest") as sender, composed.client("review") as reviewer:
+        assert sender.post("/v1/transactions", json=next(operations())).status_code == 401
+        assert reviewer.get("/v1/cases").status_code == 200
