@@ -107,12 +107,15 @@ class Judge:
             notes += self._notes(planned)
             for metric in metrics:
                 self._measured(metric, planned)  # now, while its samples are in memory
+        records = tuple(_done(request).record for request in plan.requests())
+        if any(one.provenance.dirty for one in records):
+            notes.append("some of these trainings were done with code that is in no commit")
         return ExperimentResult(
             experiment=str(plan.place),
             file_sha256=plan.sha256,
             dataset=plan.file.dataset,
             partition=plan.file.partition,
-            runs=tuple(_done(request).record for request in plan.requests()),
+            runs=records,
             variants=tuple(variants),
             comparisons=answers([face(one.asked, self._differences(one)) for one in plan.questions]),
             notes=tuple(notes),

@@ -15,6 +15,7 @@ from graphsentinel.evaluation.metrics import ranking
 from graphsentinel.evaluation.plan import Plan, Planner
 from graphsentinel.evaluation.results import ExperimentResult, VariantResult, write
 from graphsentinel.evaluation.training import Library, obtain
+from graphsentinel.provenance import CodeVersion
 from graphsentinel.runs import Run, RunError
 from graphsentinel.settings import data_root
 from tests.unit.evaluation import reference
@@ -224,6 +225,18 @@ def test_a_share_that_no_longer_seems_the_one_that_was_learnt_is_told(root: Path
         told = [note for note in result.notes if note.startswith(f"{name}, steps 7 to 8:")]
         assert len(told) == (not learnt / 2 <= seems <= learnt * 2)
         assert all(f"{seems:.1%}" in note and f"{learnt:.1%}" in note for note in told)
+
+
+@pytest.mark.parametrize("dirty", [False, True])
+def test_code_that_is_in_no_commit_is_told(
+    dirty: bool, root: Path, library: Library, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def version() -> CodeVersion:
+        return CodeVersion("a" * 40, dirty=dirty)
+
+    monkeypatch.setattr("graphsentinel.provenance.code_version", version)
+    _, result = judged(experiment(root), library)
+    assert any("in no commit" in note for note in result.notes) is dirty
 
 
 def test_a_result_is_written_with_one_line_for_each_thing(root: Path, library: Library) -> None:
