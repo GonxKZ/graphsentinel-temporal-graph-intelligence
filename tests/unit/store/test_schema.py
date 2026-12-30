@@ -3,7 +3,7 @@
 import sqlite3
 import threading
 from collections.abc import Callable, Iterator, Mapping
-from contextlib import AbstractContextManager
+from contextlib import AbstractContextManager, closing
 from pathlib import Path
 
 import pytest
@@ -290,21 +290,40 @@ def test_only_its_owner_can_read_the_account_numbers(store: Store, tmp_path: Pat
     assert {path.stat().st_mode & 0o777 for path in files} == {0o600}
 
 
-def test_another_kind_of_file_is_not_opened(tmp_path: Path) -> None:
-    text, other, later = (tmp_path / name for name in ("notes.txt", "other.sqlite3", "later.sqlite3"))
-    text.write_text("x" * 5000, encoding="utf-8")
-    with sqlite3.connect(other) as connection:
-        connection.execute("CREATE TABLE notes (text)")
-    connection.close()
-    Store.open(later, (EURO,)).close()
-    with sqlite3.connect(later) as connection:
+@pytest.mark.parametrize(
+    "orders",
+    [
+        None,  # it is not even a database
+        ["CREATE TABLE notes (text)"],
+        ["CREATE TABLE notes (text)", "PRAGMA user_version = 1"],  # the same number as ours
+        ["PRAGMA application_id = 7"],  # still empty, but somebody has signed it
+        ["PRAGMA user_version = 7"],
+    ],
+)
+def test_the_file_of_another_program_is_left_as_it_is(orders: list[str] | None, tmp_path: Path) -> None:
+    path = tmp_path / "theirs"
+    if orders is None:
+        path.write_text("x" * 5000, encoding="utf-8")
+    else:
+        with closing(sqlite3.connect(path)) as connection:
+            for order in orders:
+                connection.execute(order)
+    content = path.read_bytes()
+    for currencies in ((EURO,), None):
+        with pytest.raises(StoreError, match="theirs is not a store"):
+            Store.open(path, currencies)
+        assert path.read_bytes() == content
+
+
+def test_a_store_of_a_later_version_is_not_opened(tmp_path: Path) -> None:
+    path = tmp_path / "later.sqlite3"
+    Store.open(path, (EURO,)).close()
+    with closing(sqlite3.connect(path)) as connection:
         connection.execute("PRAGMA user_version = 99")
-    connection.close()
-    for path in (text, other, later):
-        content = path.read_bytes()
-        with pytest.raises(StoreError, match=path.name):
-            Store.open(path, (EURO,))
-        assert path.read_bytes() == content  # it may belong to another program
+    content = path.read_bytes()
+    with pytest.raises(StoreError, match="is not a store of this version"):
+        Store.open(path, (EURO,))
+    assert path.read_bytes() == content
 
 
 def test_a_copy_made_while_it_works_is_whole(full: Store, tmp_path: Path) -> None:

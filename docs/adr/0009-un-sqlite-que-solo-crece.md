@@ -21,6 +21,7 @@ Todo vive en un fichero SQLite que solo crece. Nadie modifica ni borra una opera
 - **Los importes son números enteros**, en la unidad más pequeña de su moneda. El fichero guarda al crearse los cambios con los que los pasa a centavos de dólar, y no se abre con un modelo que aprendió con otros.
 - **Un historial solo entra en un fichero vacío**, y en el orden de su conjunto de datos. Ese orden decide qué va antes dentro de un minuto, y tiene que ser el mismo con el que se entrenó.
 - **Cada decisión sella la anterior** con una huella SHA-256 de su contenido y de la huella previa. Cambiar una rompe la cadena desde ahí, y `graphsentinel store verify` lo ve.
+- **No toca un fichero de otro programa.** Firma los suyos al crearlos con el número que SQLite reserva para eso (`application_id`), y lo mira antes de escribir nada.
 - **No arranca con un SQLite que pueda estropear el fichero.** De la versión 3.7.0 a la 3.51.2 hay un [fallo raro del modo WAL](https://www.sqlite.org/wal.html#walresetbug) que puede corromperlo, con arreglo en la 3.51.3, la 3.50.7 y la 3.44.6. Debian 13 trae la 3.46.1, así que la imagen usa el Python de `uv`.
 
 ## Consecuencias

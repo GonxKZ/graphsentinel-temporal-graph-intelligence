@@ -12,6 +12,7 @@ from graphsentinel.contracts.events import Currency, Vocabulary
 from graphsentinel.errors import UserError
 from graphsentinel.store import wal_is_safe
 
+APPLICATION: Final = 0x4753454E  # "GSEN": SQLite keeps in each file the number of the program that made it
 VERSION: Final = 1  # of the tables; it goes up when they change
 READERS: Final = 4  # each one can keep 64 MB of the file in memory
 
@@ -263,7 +264,8 @@ class Store:
             )
             tables = connection.execute("SELECT name FROM sqlite_schema WHERE type = 'table'").fetchall()
             guards = [guard for (table,) in tables if "sqlite" not in table for guard in _guards(table)]
-            for statement in (*guards, _FIXED_RATES, f"PRAGMA user_version = {VERSION}"):
+            signed = f"PRAGMA application_id = {APPLICATION}", f"PRAGMA user_version = {VERSION}"
+            for statement in (*guards, _FIXED_RATES, *signed):
                 connection.execute(statement)
 
     def _read_rates(self) -> None:
@@ -346,11 +348,16 @@ class Store:
 
 
 def _version(path: Path) -> int | None:
-    """Return the version of its tables, or None if it has none. The file may be of another program."""
+    """Return the version of its tables, or None if nobody has written in it. Another program may have."""
+    query = """SELECT EXISTS (SELECT 1 FROM sqlite_schema), application_id, user_version
+      FROM pragma_application_id, pragma_user_version"""
     with closing(sqlite3.connect(path)) as connection:
-        if connection.execute("SELECT 1 FROM sqlite_schema").fetchone() is None:
-            return None
-        return int(connection.execute("PRAGMA user_version").fetchone()[0])
+        used, application, version = connection.execute(query).fetchone()
+    if not (used or application or version):
+        return None
+    if application != APPLICATION:
+        raise StoreError(f"{path} is not a store: another program has made it")
+    return int(version)
 
 
 def _guards(table: str) -> Iterator[str]:
