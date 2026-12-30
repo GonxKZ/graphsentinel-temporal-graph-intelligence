@@ -65,7 +65,7 @@ def test_the_test_is_calibrated_with_the_last_window_of_the_validation(root: Pat
 
 
 def test_without_a_calibrator_no_earlier_window_is_trained(root: Path) -> None:
-    text = SMALL.replace("seeds", 'calibration = "none"\nseeds', 1).replace("hops = 1", "hops = 1", 1)
+    text = SMALL.replace("seeds", 'calibration = "none"\nseeds', 1)
     only_last = text.replace('name = "neighbours"', 'name = "neighbours"\nperiods = [1]').replace(
         'name = "alone"', 'name = "alone"\nperiods = [1]'
     )
