@@ -15,7 +15,7 @@ Lo que se sirve es **oclusión exacta**. Se toman las 20 últimas operaciones de
 
 Con la lista van tres cosas que dicen cuánto fiarse de ella:
 
-- **Si el historial contó.** Cuando ninguna operación mueve la probabilidad 0,05, ni sola ni junto a las demás, la nota `history_hardly_counts` lo dice y la orden `explain` no enseña ninguna lista. Otras dos notas avisan de que las operaciones solo cuentan juntas o de que pesó algo que no está en la lista.
+- **Si el historial contó.** Un cambio cuenta si mueve la probabilidad 0,05 o más o si, por pequeño que sea, decide que haya alerta o que no la haya. Cuando ninguna operación cuenta, ni sola ni junto a las demás, la nota `history_hardly_counts` lo dice y la orden `explain` no enseña ninguna lista. Otras dos notas avisan de que las operaciones solo cuentan juntas o de que pesó algo que no está en la lista.
 - **La fidelidad** de las cinco primeras: qué pasa sin ellas y qué pasa solo con ellas.
 - **La estabilidad**: cuánto coinciden esas cinco con las que saldrían si los importes y las horas cambian un poco.
 
@@ -39,5 +39,6 @@ El contrafactual quita, de mayor a menor efecto, las operaciones que subían la 
 - **Servir GNNExplainer, saliencia o gradientes integrados.** Solo valen para redes, y el primero cambia con la semilla. Se comparan con la oclusión en los experimentos.
 - **Valores de Shapley por operación.** Exactos, piden puntuar 2ⁿ subconjuntos; por sorteo, cambian al repetirlos.
 - **Presentar los pesos de atención como explicación.** Dicen a qué se miró, no qué habría cambiado sin ello.
+- **Decidir si el historial contó solo por cuánto mueve la probabilidad.** Si dejar escapar un blanqueo costara lo mismo que cincuenta revisiones inútiles, el umbral bajaría a 0,020 y habría 497 alertas sintéticas. En 297 nada mueve la probabilidad 0,05, y sin el historial no habría ninguna de esas 297. En 27 ni siquiera hay un contrafactual que lo diga.
 - **Buscar el contrafactual volviendo a medir los efectos después de cada retirada.** De los 16 que faltan en los datos sintéticos encuentra uno, y lleva una operación que por sí sola no subía la probabilidad. Costaría entender que quitarla ayude, y hay que puntuar muchas más veces.
 - **Volver a leer el historial por cada operación quitada.** Es lo más corto de escribir y multiplica las consultas: en esas nueve alertas, y sin contar la estabilidad, 3.350 lecturas de mediana en vez de 105.

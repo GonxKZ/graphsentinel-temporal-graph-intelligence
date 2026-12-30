@@ -61,13 +61,17 @@ contrapartes    c' = c − nº de contrapartes de Q con las que no queda ninguna
 
 El contrafactual responde a «¿qué habría que quitar para que no hubiera alerta?». Se quitan de mayor a menor efecto las operaciones que subían la probabilidad, hasta bajar del umbral, y luego se vuelven a poner las que no hacían falta. Cada una de las que quedan sí la hace: si vuelve, vuelve la alerta.
 
+Algo **cuenta** si al quitarlo la probabilidad cambia 0,05 o más. Si cambia menos, cuenta también, aunque menos, cuando pasa al otro lado del umbral: cerca de él, una diferencia mínima decide la alerta.
+
 Una explicación lleva notas cuando la lista sola engañaría. Con la primera, la orden `explain` ni siquiera la enseña:
 
 | Nota | Cuándo |
 |---|---|
-| `history_hardly_counts` | Nada del historial mueve la probabilidad 0,05. No se calcula ni la fidelidad ni la estabilidad |
-| `events_count_only_together` | Quitar todas las candidatas la mueve 0,05 o más, y ninguna la mueve tanto por sí sola en ese sentido |
-| `other_history_counts` | Sin las candidatas aún queda a 0,05 o más de la que saldría sin historia: pesan operaciones más antiguas o de una cuenta consigo misma |
+| `history_hardly_counts` | No cuenta nada del historial, ni por partes ni entero, y no hay contrafactual. No se calcula ni la fidelidad ni la estabilidad |
+| `events_count_only_together` | Todas las candidatas juntas cuentan, y ninguna cuenta tanto por sí sola en ese sentido |
+| `other_history_counts` | Cuenta lo que queda del historial sin las candidatas: operaciones más antiguas o de una cuenta consigo misma |
+
+`test_explanation.py` comprueba con casos al azar que, cuando sale la primera nota, la alerta es la misma con historial y sin él.
 
 ## Medir una explicación
 

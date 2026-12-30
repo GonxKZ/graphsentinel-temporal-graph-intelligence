@@ -23,10 +23,12 @@ LOG = tangled_log(0)
 EVENT = len(LOG) - 1
 OPERATION, VIEW = LOG.operation(EVENT), AccountIndex.build(LOG).view(int(LOG.time[EVENT]))
 PAST = HistoryCase.of(ByEvent(LOG, {}), OPERATION, VIEW, CANDIDATES_PER_ACCOUNT).events
+OLDER = next(past.event for past in VIEW.recent(OPERATION.payer, 1000) if past.event not in PAST)
 
 WEIGHT = st.floats(-0.3, 0.3).map(lambda weight: round(weight, 3))
 WEIGHTS = st.dictionaries(st.sampled_from(PAST[-6:]), WEIGHT, max_size=6)
 PAIRS = st.dictionaries(st.frozensets(st.sampled_from(PAST[-6:]), min_size=2, max_size=2), WEIGHT, max_size=4)
+SMALL = st.floats(-0.045, 0.045).map(lambda weight: round(weight, 3))
 
 
 @settings(deadline=None)
@@ -124,6 +126,70 @@ def test_it_says_when_the_history_hardly_counts() -> None:
     assert found.candidates == len(found.events) == len(PAST)
 
 
+def test_a_past_that_brings_the_alert_has_counted_however_little_it_moves() -> None:
+    found = explain(ByEvent(LOG, {PAST[0]: 0.04}, threshold=0.12), OPERATION, VIEW)
+    assert found.counterfactual == (PAST[0],)
+    assert found.notes == ()
+    assert found.fidelity is not None
+
+
+@pytest.mark.parametrize(
+    ("weights", "pairs", "threshold", "counterfactual", "notes"),
+    [
+        # An event avoids the alert.
+        ({PAST[0]: -0.04}, {}, 0.08, None, ()),
+        # Two bring it, right at the threshold, and each one covers for the other: 1/32 has no rounding.
+        (
+            {PAST[0]: 1 / 32, PAST[3]: 1 / 32},
+            {frozenset({PAST[0], PAST[3]}): -1 / 32},
+            0.1 + 1 / 32,
+            None,
+            ("events_count_only_together",),
+        ),
+        # Taking out one of the four ends the alert, but the score comes from all of them.
+        (dict.fromkeys(PAST[:4], 0.03), {}, 0.2, (PAST[0],), ("events_count_only_together",)),
+        # What brings it is not in the list.
+        ({OLDER: 0.04}, {}, 0.12, None, ("other_history_counts",)),
+        # Two bring it, and a third lowers the score as much as they raise it.
+        ({PAST[0]: 0.02, PAST[1]: 0.02, PAST[2]: -0.04}, {}, 0.07, (PAST[0], PAST[1]), ()),
+        # No alert is at stake here: the list and what is older add up, or one hides the other.
+        ({OLDER: 0.03, PAST[0]: 0.03}, {}, 0.5, None, ()),
+        ({OLDER: 0.06, PAST[0]: -0.03}, {}, 0.5, None, ("other_history_counts",)),
+    ],
+)
+def test_a_past_can_count_although_no_event_moves_the_score_much(
+    weights: dict[int, float],
+    pairs: dict[frozenset[int], float],
+    threshold: float,
+    counterfactual: tuple[int, ...] | None,
+    notes: tuple[str, ...],
+) -> None:
+    found = explain(ByEvent(LOG, weights, threshold, pairs), OPERATION, VIEW)
+    assert (found.counterfactual, found.notes) == (counterfactual, notes)
+    assert found.fidelity is not None
+
+
+@settings(deadline=None)
+@given(
+    st.dictionaries(st.sampled_from([OLDER, *PAST[-4:]]), SMALL, max_size=5),
+    st.dictionaries(st.frozensets(st.sampled_from(PAST[-4:]), min_size=2, max_size=2), SMALL, max_size=3),
+    st.floats(0.05, 0.15),
+)
+def test_a_history_that_hardly_counts_decides_no_alert(
+    weights: dict[int, float], pairs: dict[frozenset[int], float], threshold: float
+) -> None:
+    model = ByEvent(LOG, weights, threshold, pairs)
+    found = explain(model, OPERATION, VIEW)
+    if found.notes != ("history_hardly_counts",):
+        assert "history_hardly_counts" not in found.notes
+        return
+    without = [VIEW.without(frozenset(gone)) for gone in (PAST, *((event,) for event in PAST))]
+    scores = [model.assess(OPERATION, view).probability for view in (*without, NoHistory(VIEW.cut))]
+    assert found.counterfactual is None
+    assert {score >= threshold for score in scores} == {found.probability >= threshold}
+    assert max(abs(score - found.probability) for score in scores) < 0.05
+
+
 def test_effects_that_cancel_out_do_count() -> None:
     found = explain(ByEvent(LOG, {PAST[0]: 0.3, PAST[3]: -0.3}), OPERATION, VIEW)
     assert found.history_effect == pytest.approx(0)
@@ -150,16 +216,14 @@ def test_it_says_that_they_raised_the_score_together_even_if_one_lowers_it_on_it
 
 
 def test_the_notes_never_contradict_each_other() -> None:
-    older = next(past.event for past in VIEW.recent(OPERATION.payer, 1000) if past.event not in PAST)
-    found = explain(ByEvent(LOG, {older: 0.04, **dict.fromkeys(PAST[:4], -0.015)}), OPERATION, VIEW)
+    found = explain(ByEvent(LOG, {OLDER: 0.04, **dict.fromkeys(PAST[:4], -0.015)}), OPERATION, VIEW)
     assert abs(found.history_effect) < 0.05  # what is older almost makes up for the four of them
     assert found.notes == ("events_count_only_together",)
     assert found.fidelity is not None
 
 
 def test_it_says_when_something_that_is_not_in_the_list_counts() -> None:
-    older = next(past.event for past in VIEW.recent(OPERATION.payer, 1000) if past.event not in PAST)
-    found = explain(ByEvent(LOG, {older: 0.2, PAST[0]: 0.1}), OPERATION, VIEW)
+    found = explain(ByEvent(LOG, {OLDER: 0.2, PAST[0]: 0.1}), OPERATION, VIEW)
     assert found.notes == ("other_history_counts",)
     assert set(NOTES) >= {*found.notes, "history_hardly_counts", "events_count_only_together"}
 

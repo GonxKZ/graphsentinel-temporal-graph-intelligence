@@ -1,6 +1,7 @@
 """Exact occlusion: remove each earlier event of the two accounts, score again and write down the change."""
 
 from collections.abc import Mapping, Sequence
+from itertools import compress
 from typing import Final
 
 import numpy as np
@@ -15,7 +16,7 @@ from graphsentinel.explain.comparison import SIZE, fidelity, overlap, steady_cop
 from graphsentinel.graph.empty import NoHistory
 
 CANDIDATES_PER_ACCOUNT: Final = 20
-COUNTS: Final = 0.05  # change of the probability from which something is said to have counted
+COUNTS: Final = 0.05  # a change of the probability that counts even if it decides no alert
 NOTES: Final[Mapping[str, str]] = {
     "history_hardly_counts": "the earlier operations hardly counted, so none of them explains the score",
     "events_count_only_together": "only together did the earlier operations move the score this way",
@@ -25,6 +26,13 @@ NOTES: Final[Mapping[str, str]] = {
 
 def explain(scorer: Scorer, operation: Operation, view: HistoryView) -> Explanation:
     """Say what moved the score of one operation: earlier events, columns and the history as a whole."""
+    manifest = scorer.manifest
+    threshold = manifest.policy.threshold
+
+    def weight(one: float, other: float) -> int:
+        """Return 2 for a large change, 1 for a small one that still decides the alert, and 0 for the rest."""
+        return 2 if abs(one - other) >= COUNTS else int((one >= threshold) != (other >= threshold))
+
     case = HistoryCase.of(scorer, operation, view, CANDIDATES_PER_ACCOUNT)
     every = np.ones(case.candidates, dtype=np.bool_)
     full, without_events = case.probabilities(np.stack([every, ~every])).tolist()
@@ -33,18 +41,19 @@ def explain(scorer: Scorer, operation: Operation, view: HistoryView) -> Explanat
     order = _order(deltas, case.events)
     listed = tuple(EventEffect(case.events[place], float(deltas[place])) for place in order)
 
-    largest, together = float(np.abs(deltas).max(initial=0)), full - without_events
-    alone = float((np.sign(together) * deltas).max(initial=0))  # that moved it the same way as all of them
-    others = abs(without_events - without_history)
-    counted = max(largest, abs(together), others, abs(full - without_history)) >= COUNTS
+    counterfactual = _counterfactual(case, [place for place in order if deltas[place] > 0], threshold)
+    without_each = case.probabilities(~np.eye(case.candidates, dtype=np.bool_)).tolist()  # already scored
+    each = [weight(full, score) for score in without_each]
+    together, others = weight(full, without_events), weight(without_events, without_history)
+    same_way = deltas * (full - without_events) > 0  # each one alone pushes the score where all of them do
+    counted = bool(counterfactual or any(each) or together or others or weight(full, without_history))
     found = {
         "history_hardly_counts": not counted,
-        "events_count_only_together": alone < COUNTS <= abs(together),
-        "other_history_counts": others >= COUNTS,
+        "events_count_only_together": together > max(compress(each, same_way), default=0),
+        "other_history_counts": others > 0,
     }
     marks = np.isin(np.arange(case.candidates), order[:SIZE])
     columns = [ColumnEffect(name, value) for name, value in scorer.contributions(operation, view).items()]
-    manifest = scorer.manifest
     return Explanation(
         method="exact occlusion, 2",
         model_version=manifest.model_version,
@@ -53,9 +62,7 @@ def explain(scorer: Scorer, operation: Operation, view: HistoryView) -> Explanat
         candidates=case.candidates,
         events=listed,
         columns=tuple(sorted(columns, key=lambda column: -abs(column.logit))),
-        counterfactual=_counterfactual(
-            case, [place for place in order if deltas[place] > 0], manifest.policy.threshold
-        ),
+        counterfactual=counterfactual,
         fidelity=fidelity(case, marks) if counted and marks.any() else None,
         stability=_stability(case, order) if counted and marks.any() else None,
         notes=tuple(note for note in NOTES if found[note]),
