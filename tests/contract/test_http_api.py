@@ -77,7 +77,7 @@ def test_every_route_asks_for_one_permission(service: Service) -> None:
             ("amount_paid", one)
             for one in ("NaN", "Infinity", "-Infinity", "1e999", "-1", "1.5", "true", '"1"')
         ),
-        *(("amount_received", one) for one in ("1000000000000001", "null", "[]", "1" + "0" * 5000)),
+        *(("amount_received", one) for one in ("1000000000000001", "null", "[]")),
         ("event_time", '"2023-11-14T22:13:20"'),  # without a zone
         ("event_time", '"2023-11-14T23:18:01Z"'),  # in the future of the service
         ("event_time", '"9999-12-31T23:59:59-14:00"'),
@@ -120,8 +120,12 @@ def test_what_is_not_a_decision_is_refused(field: str, wrong: str, service: Serv
     assert service.read("reviewer", "/v1/cases/1")["case"]["version"] == 0
 
 
-@pytest.mark.parametrize("text", ["", "{", "[]", "null", '"text"', "{}", "\x00", "[" * 60_000])
-def test_a_body_that_is_not_an_object_is_refused(text: str, service: Service) -> None:
+@pytest.mark.parametrize(
+    "text",
+    ["", "{", "[]", "null", '"text"', "{}", "\x00", "[" * 60_000, '{"tx_id": 1' + "0" * 5000 + "}"],
+    ids=lambda text: str(text)[:12],
+)
+def test_a_body_that_nobody_can_read_is_refused(text: str, service: Service) -> None:
     for who, path in (("sender", "/v1/transactions"), ("reviewer", "/v1/cases/1/reviews")):
         headers = {"Content-Type": "application/json", "Idempotency-Key": "key"}
         answer = service.ask(who, "POST", path, content=text, headers=headers)
@@ -172,4 +176,5 @@ def test_no_route_that_reads_tells_what_a_blind_case_hides(tmp_path: Path) -> No
     (low, low_later), (high, high_later) = life(0.1), life(0.9)
     assert low == high
     different = {path for path in low_later if low_later[path] != high_later[path]}
-    assert different >= {"/v1/transactions/hidden", "/v1/cases", "/v1/cases/2", "/v1/accounts/11/A-1"}
+    # For its payer it is not among the last two operations any more, and for its payee it is.
+    assert different >= {"/v1/transactions/hidden", "/v1/cases", "/v1/cases/2", "/v1/accounts/12/A-2"}
