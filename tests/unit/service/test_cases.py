@@ -7,8 +7,9 @@ import pytest
 
 from graphsentinel.contracts.timing import Moment, Timing
 from graphsentinel.store.schema import Store
-from tests.unit.service.serving import Service, body, policy, serving, toy
+from tests.unit.service.serving import Service, body, serving, toy
 from tests.unit.service.test_transactions import at
+from tests.unit.store.samples import policy
 
 VERDICT = {"expected_version": 0, "verdict": "licit", "reason": "It is a salary"}
 

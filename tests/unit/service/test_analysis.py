@@ -24,8 +24,8 @@ from graphsentinel.signals.risk import account_risk, relation_risk
 from graphsentinel.store.operations import MINUTE, Context, analyses, explanation, find, instant, last_seq
 from graphsentinel.store.reviews import Decision, Source, Verdict, case_of, decide
 from graphsentinel.store.schema import READERS, Store, StoreError
-from tests.unit.service.serving import KEY, Clock, Toy, policy, sent, toy
-from tests.unit.store.samples import NOW, VOCABULARY
+from tests.unit.service.serving import KEY, Clock, Toy, sent, toy
+from tests.unit.store.samples import NOW, VOCABULARY, policy
 
 START = NOW // MINUTE  # the minute from which the operations of these tests are counted
 SETTINGS = RiskSettings(group_threshold=0.3)

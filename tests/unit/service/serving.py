@@ -5,7 +5,6 @@ import time
 from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import date
 from typing import Any, Final
 
 import httpx
@@ -14,22 +13,14 @@ from fastapi import FastAPI
 
 from graphsentinel.contracts.events import Operation
 from graphsentinel.contracts.history import HistoryView
-from graphsentinel.contracts.releases import (
-    Assessment,
-    Calibration,
-    ReleaseManifest,
-    ReviewPolicy,
-    TrainedOn,
-)
-from graphsentinel.contracts.signals import RiskSettings
-from graphsentinel.contracts.timing import Timing
+from graphsentinel.contracts.releases import Assessment, ReleaseManifest
 from graphsentinel.graph.columns import HistoryColumns
 from graphsentinel.service.analysis import Analyst
 from graphsentinel.service.app import build
 from graphsentinel.service.security import Permission, Token, Tokens, digest
 from graphsentinel.store.operations import MINUTE, RawOperation, instant
 from graphsentinel.store.schema import Store
-from tests.unit.store.samples import NOW, VOCABULARY, account, told
+from tests.unit.store.samples import NOW, account, manifest, told
 
 KEY: Final = b"k" * 32
 PERMISSIONS: Final = {
@@ -87,35 +78,9 @@ class Toy:
         return {"usd": operation.usd_cents / 100, "history": self.assess(operation, view).probability}
 
 
-def policy(threshold: float = 0.5, audit: float = 0, blind: float = 0) -> ReviewPolicy:
-    """Return one that opens a case for each alert. With chances of 0 or 1, nothing depends on the draw."""
-    return ReviewPolicy(
-        version="toy-policy",
-        threshold=threshold,
-        audit_probability=audit,
-        blind_probability=blind,
-        audit_key_id="toy-key",
-    )
-
-
 def toy(**changes: object) -> Toy:
     """Release one. The changes are fields of its manifest."""
-    values: dict[str, object] = {
-        "model_version": "toy-1",
-        "detector": "toy",
-        "timing": Timing(),
-        "members": ("member-0",),
-        "files": {},
-        "vocabulary": VOCABULARY,
-        "calibration": Calibration(slope=1, intercept=0, start=0, end=1),
-        "policy": policy(),
-        "signals": RiskSettings(group_threshold=0.3),
-        "trained_on": TrainedOn(dataset="toy", manifest_sha256=None, until=date(2023, 1, 1)),
-        "commit": None,
-        "packages": {},
-        "seeds": (0,),
-    }
-    return Toy(ReleaseManifest.model_validate({**values, **changes}))
+    return Toy(manifest(**{"model_version": "toy-1", **changes}))
 
 
 def body(

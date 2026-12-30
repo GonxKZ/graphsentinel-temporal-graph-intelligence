@@ -14,6 +14,7 @@ from pydantic import AfterValidator, AwareDatetime, BeforeValidator, Field, Stri
 from graphsentinel.contracts.arrays import Ints
 from graphsentinel.contracts.events import Operation, Vocabulary
 from graphsentinel.contracts.explanations import Explanation
+from graphsentinel.contracts.releases import ReleaseManifest
 from graphsentinel.contracts.signals import ScoredEvents
 from graphsentinel.contracts.timing import Strict
 from graphsentinel.store.schema import StoreError
@@ -316,13 +317,18 @@ class StoredAnalysis:
     created_at: int
 
 
-def register(connection: sqlite3.Connection, model_version: str, manifest: str, now: int) -> None:
+def register(connection: sqlite3.Connection, manifest: ReleaseManifest, now: int) -> None:
     """Write down which model it is. A version that already means another one is refused."""
+    # What its file says. Another version of this program may give it more fields, with their defaults.
+    told = manifest.model_dump_json(exclude_unset=True)
     query = "INSERT INTO model_release VALUES (?, ?, ?) ON CONFLICT (model_version) DO NOTHING"
-    connection.execute(query, (model_version, manifest, now))
+    connection.execute(query, (manifest.model_version, told, now))
     query = "SELECT manifest FROM model_release WHERE model_version = ?"
-    if connection.execute(query, (model_version,)).fetchone()[0] != manifest:
-        raise StoreError(f"another model has already scored operations under the name {model_version}")
+    (known,) = connection.execute(query, (manifest.model_version,)).fetchone()
+    if json.loads(known) != json.loads(told):
+        raise StoreError(
+            f"another model has already scored operations under the name {manifest.model_version}"
+        )
 
 
 def save_analysis(

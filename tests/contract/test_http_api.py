@@ -1,4 +1,7 @@
-"""The API as its own OpenAPI document tells it. A new route is found there, so these tests watch it too."""
+"""The API as its own OpenAPI document tells it. A new route is found there, so these tests watch it too.
+
+A page that stays out of the document is not seen from here. It needs its own tests.
+"""
 
 import json
 from collections.abc import Iterator
@@ -11,8 +14,8 @@ from hypothesis import settings
 
 from graphsentinel.contracts.signals import RiskSettings
 from graphsentinel.store.schema import Store
-from tests.unit.service.serving import Service, body, policy, serving, toy
-from tests.unit.store.samples import VOCABULARY
+from tests.unit.service.serving import Service, body, serving, toy
+from tests.unit.store.samples import VOCABULARY, policy
 
 HEALTH = {"/healthz", "/readyz"}  # nobody needs a token to ask
 KNOWN = {"tx_id": "t-1", "analysis_id": 1, "bank": 11, "number": "A-1"}  # one of each thing that a path names

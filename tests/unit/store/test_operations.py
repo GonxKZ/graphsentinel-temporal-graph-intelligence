@@ -1,5 +1,6 @@
 """An operation is kept as it was told, and what was said about it can be read again."""
 
+import json
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
@@ -7,6 +8,7 @@ from pydantic import ValidationError
 
 from graphsentinel.contracts.events import UNKNOWN, Operation
 from graphsentinel.contracts.explanations import EventEffect, Explanation
+from graphsentinel.contracts.releases import ReleaseManifest
 from graphsentinel.store.operations import (
     AMOUNT_LIMIT,
     Account,
@@ -38,6 +40,8 @@ from tests.unit.store.samples import (
     account,
     analysed,
     detail,
+    manifest,
+    policy,
     raw,
     stored,
     told,
@@ -270,9 +274,29 @@ def test_an_explanation_is_kept_once(store: Store) -> None:
 
 def test_a_version_is_registered_once_and_means_one_thing(store: Store) -> None:
     with store.writing() as connection:
-        register(connection, "m-1", "{}", NOW + 1)
+        register(connection, manifest(), NOW + 1)
     with pytest.raises(StoreError, match="m-1"), store.writing() as connection:
-        register(connection, "m-1", '{"threshold": 0.2}', NOW)
+        register(connection, manifest(policy=policy(threshold=0.2)), NOW)
+
+
+def test_what_is_kept_of_a_model_is_what_its_file_says(store: Store) -> None:
+    """If a later program gives it one more field, going back to the one before still has to work."""
+    file = manifest(model_version="m-2").model_dump(mode="json")
+    del file["signals"]["last_events"]
+    model = ReleaseManifest.model_validate_json(json.dumps(file))
+    assert model.signals.last_events > 0
+    with store.writing() as connection:
+        register(connection, model, NOW)
+        kept = connection.execute("SELECT manifest FROM model_release WHERE model_version = 'm-2'")
+        assert json.loads(kept.fetchone()[0]) == file
+
+
+def test_the_order_of_its_fields_does_not_make_it_another_model(store: Store) -> None:
+    file = manifest(model_version="m-2").model_dump(mode="json")
+    backwards = json.dumps(dict(reversed(file.items())))
+    with store.writing() as connection:
+        connection.execute("INSERT INTO model_release VALUES ('m-2', ?, ?)", (backwards, NOW))
+        register(connection, ReleaseManifest.model_validate_json(json.dumps(file)), NOW)
 
 
 def test_the_body_of_a_sender_is_what_the_tests_store() -> None:

@@ -1,9 +1,13 @@
 """Small operations and analyses, for the tests of the store and of the service."""
 
 import sqlite3
+from datetime import date
 from typing import Final
 
 from graphsentinel.contracts.events import Currency, Vocabulary
+from graphsentinel.contracts.releases import Calibration, ReleaseManifest, ReviewPolicy, TrainedOn
+from graphsentinel.contracts.signals import RiskSettings
+from graphsentinel.contracts.timing import Timing
 from graphsentinel.store.operations import (
     MINUTE,
     Context,
@@ -28,6 +32,37 @@ VOCABULARY: Final = Vocabulary(
     ),
     payment_formats=("Wire", "Cash"),
 )
+
+
+def policy(threshold: float = 0.5, audit: float = 0, blind: float = 0) -> ReviewPolicy:
+    """Return one that opens a case for each alert. With chances of 0 or 1, nothing depends on the draw."""
+    return ReviewPolicy(
+        version="toy-policy",
+        threshold=threshold,
+        audit_probability=audit,
+        blind_probability=blind,
+        audit_key_id="toy-key",
+    )
+
+
+def manifest(**changes: object) -> ReleaseManifest:
+    """Describe a model that learnt nothing. The changes are its fields."""
+    values: dict[str, object] = {
+        "model_version": "m-1",
+        "detector": "toy",
+        "timing": Timing(),
+        "members": ("member-0",),
+        "files": {},
+        "vocabulary": VOCABULARY,
+        "calibration": Calibration(slope=1, intercept=0, start=0, end=1),
+        "policy": policy(),
+        "signals": RiskSettings(group_threshold=0.3),
+        "trained_on": TrainedOn(dataset="toy", manifest_sha256=None, until=date(2023, 1, 1)),
+        "commit": None,
+        "packages": {},
+        "seeds": (0,),
+    }
+    return ReleaseManifest.model_validate({**values, **changes})
 
 
 def account(number: int) -> dict[str, object]:

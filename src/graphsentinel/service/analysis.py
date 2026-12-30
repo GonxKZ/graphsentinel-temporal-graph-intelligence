@@ -113,7 +113,7 @@ class Analyst:
                 raise StoreError(f"{told.model_version} does not score at {moment}")
             store.check_rates(told.vocabulary.currencies)
             with store.writing() as connection:
-                register(connection, told.model_version, told.model_dump_json(), clock())
+                register(connection, told, clock())
 
     def receive(self, raw: RawOperation) -> Answer:
         """Keep an operation and score it with what it can see, or return what was said of it before."""
