@@ -30,7 +30,7 @@ from graphsentinel.service.analysis import Analyst
 from graphsentinel.service.logs import LOGGER, failure
 from graphsentinel.service.problems import Problem, tell
 from graphsentinel.service.security import Tokens, read_key, read_tokens
-from graphsentinel.store.schema import Store
+from graphsentinel.store.schema import Store, out_of_reach
 
 BODY_LIMIT: Final = 64 * 1024
 # FastAPI describes each request to OpenTelemetry, with its path, and the path of an account has its number.
@@ -155,9 +155,16 @@ class Envelope:
             told = {"request": number, **failure(error)}
             LOGGER.error("a request has failed", extra={"fields": told})
             if not status:
-                problem = Problem(500, f"Something has failed in the service. Its log explains {number}.")
-                answer = await tell(Request(scope), problem)
+                answer = await tell(Request(scope), _unexpected(error, number))
                 await answer(scope, receive, labelled)
+
+
+def _unexpected(error: Exception, number: str) -> Problem:
+    """Tell whether it is worth asking again. What has failed is only told in the log."""
+    if out_of_reach(error):
+        detail = f"The service cannot use its store now. Send this again. Its log explains {number}."
+        return Problem(503, detail, {"Retry-After": "5"})
+    return Problem(500, f"Something has failed in the service. Its log explains {number}.")
 
 
 def _write_down(scope: Scope, number: str, status: int, seconds: float) -> None:

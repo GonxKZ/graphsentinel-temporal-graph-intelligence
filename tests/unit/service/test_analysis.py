@@ -1,6 +1,7 @@
 """What happens to an operation from the moment it arrives, and what is said of it and of its accounts."""
 
 import logging
+import sqlite3
 import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -21,6 +22,7 @@ from graphsentinel.service.analysis import Analyst, Answer
 from graphsentinel.service.logs import JsonLines
 from graphsentinel.service.problems import Problem
 from graphsentinel.signals.risk import account_risk, relation_risk
+from graphsentinel.store.history import SqliteHistory
 from graphsentinel.store.operations import (
     MINUTE,
     Context,
@@ -200,6 +202,26 @@ def test_an_operation_waits_for_a_model_that_fails(
     assert len(lines) == 2
     assert all('"error": "MemoryError"' in line and "serving.py" in line for line in lines)
     assert "no room" not in "".join(lines)  # what the model says can repeat what somebody sent
+
+
+@pytest.mark.parametrize("what", ["the disk", "the memory of SQLite"])
+def test_nobody_says_that_an_operation_is_kept_if_sqlite_may_have_undone_it(
+    what: str, analyst: Analyst, model: Toy, store: Store, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    disk = sqlite3.OperationalError("disk I/O error")
+    disk.sqlite_errorcode = sqlite3.SQLITE_IOERR_READ
+    error = disk if what == "the disk" else MemoryError()
+
+    def fail(_: object, view: SqliteHistory) -> None:
+        if error is not disk:
+            view.connection.rollback()  # it does the same by itself
+        raise error
+
+    monkeypatch.setattr(model, "assess", fail)
+    with pytest.raises(type(error)):
+        analyst.receive(sent(0.2))
+    with store.reading() as connection:
+        assert find(connection, "t-1") is None
 
 
 @pytest.mark.parametrize("nonsense", [float("nan"), 1.5, -0.1])

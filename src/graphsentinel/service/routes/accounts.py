@@ -37,7 +37,7 @@ class ShownAccount(Strict):
     partners: tuple[ShownPartner, ...]  # of the last seven days, from the most frequent
 
 
-@router.get("/v1/accounts/{bank}/{number}", responses=problems(401, 403, 404, 422))
+@router.get("/v1/accounts/{bank}/{number}", responses=problems(401, 403, 404, 422, 503))
 def read(bank: Bank, number: Name, _: Reader, analyst: Running, as_of: Instant | None = None) -> ShownAccount:
     """Tell what an account had done and its risk, now or at another instant, that minute included.
 

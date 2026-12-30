@@ -39,13 +39,13 @@ def receive(
     return _answer(analyst.receive(raw), request, response)
 
 
-@router.get("/v1/transactions/{tx_id}", responses=problems(401, 403, 404, 422))
+@router.get("/v1/transactions/{tx_id}", responses=problems(401, 403, 404, 422, 503))
 async def read(tx_id: Name, _: Reader, analyst: Running) -> cases.Report:
     """Tell an operation and its analyses. The last one comes with its explanation."""
     return await cases.report(analyst, tx_id)
 
 
-@router.get("/v1/transactions/{tx_id}/context", responses=problems(401, 403, 404, 422))
+@router.get("/v1/transactions/{tx_id}/context", responses=problems(401, 403, 404, 422, 503))
 def context(
     tx_id: Name,
     _: Reader,

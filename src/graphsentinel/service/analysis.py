@@ -55,7 +55,7 @@ from graphsentinel.store.operations import (
     scored,
 )
 from graphsentinel.store.reviews import case_of, draw, open_case
-from graphsentinel.store.schema import Store, StoreError
+from graphsentinel.store.schema import Store, StoreError, out_of_reach
 
 AHEAD: Final = 5 * MINUTE  # how far in front of ours the clock of a sender may be
 SEEN: Final = CANDIDATES_PER_ACCOUNT  # a person sees the operations that an explanation tries
@@ -172,6 +172,8 @@ class Analyst:
         try:
             score, detail = _assess(connection, model, operation, cut, graph_seq)
         except Exception as error:
+            if out_of_reach(error) or not connection.in_transaction:
+                raise  # it is not the model: SQLite may have undone everything, and nothing would be kept
             LOGGER.error("a model has failed", extra={"fields": {"model": version, **failure(error)}})
             return None
         if alike and (alike[-1].score, alike[-1].detail) == (score, detail):
@@ -232,12 +234,12 @@ class Analyst:
             with self.store.reading() as connection:
                 view = _view(connection, vocabulary, operation, analysis.cut, analysis.graph_seq)
                 found = explain(model, operation.coded(vocabulary), view)
+            with self.store.writing() as connection:
+                save_explanation(connection, analysis.analysis_id, found, self.now())
         except Exception as error:
             told = {"model": analysis.model_version, **failure(error)}
             LOGGER.error("an explanation has failed", extra={"fields": told})
-            return None
-        with self.store.writing() as connection:
-            save_explanation(connection, analysis.analysis_id, found, self.now())
+            return None  # nobody decides with one that is not kept: it could not be read again
         return found
 
     def account(self, bank: int, number: str, as_of: datetime | None) -> AccountState:

@@ -131,7 +131,9 @@ Llegan como `application/problem+json` ([RFC 9457](https://www.rfc-editor.org/in
 | 413 | La petición pasa de 64 KB |
 | 422 | Un campo falta, sobra o no vale. `errors` dice cuál |
 | 500 | Ha fallado algo que no esperábamos. El registro lo cuenta con el número que viene en `X-Request-Id` |
-| 503 | El modelo ha fallado, y hay que repetir pasados los segundos de `Retry-After`; o el fichero no responde |
+| 503 | El modelo ha fallado, o el servicio no puede usar su fichero porque otro programa lo tiene bloqueado o no queda disco. Hay que repetir pasados los segundos de `Retry-After` |
+
+`/readyz` solo lee, así que con el disco lleno sigue diciendo que todo va bien. Lo que lo cuenta son los 503 del registro.
 
 ## Decidir un caso
 
@@ -221,6 +223,6 @@ En cada cambio, el CI mata el proceso veinticinco veces a media escritura, y tam
 No hemos medido:
 
 - **Un corte de luz.** Matar el proceso no es lo mismo, porque el sistema operativo sigue vivo y termina de escribir.
-- **El disco lleno.**
+- **Un disco lleno de verdad.** Las pruebas lo imitan con un límite al tamaño del fichero: la operación que no cabe recibe un 503, no se guarda a medias y entra cuando vuelve a haber sitio.
 - **Cuánto tarda**, ni cuántas operaciones aguanta. Tampoco con un historial grande.
 - **Más de un proceso sobre el mismo fichero.** Está pensado para uno. Con varios haría falta otra base de datos, como PostgreSQL, y repetir todas estas pruebas.

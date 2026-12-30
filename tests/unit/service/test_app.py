@@ -1,9 +1,11 @@
 """What surrounds every request, what the service checks before it listens and what it leaves in its log."""
 
+import itertools
 import json
 import logging
 import sqlite3
 from collections.abc import Iterator
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -250,6 +252,66 @@ def test_the_log_has_the_number_of_what_was_kept_and_of_what_was_analysed_again(
         (404, None),
         (409, None),
     ]
+
+
+def test_a_locked_file_is_worth_another_try(store: Store, caplog: pytest.LogCaptureFixture) -> None:
+    decision = {"expected_version": 0, "verdict": "licit", "reason": "It is a salary"}
+
+    def attempt() -> list[httpx.Response]:
+        return [
+            service.ask("sender", "POST", "/v1/transactions", json=body(0.2, "t-2")),
+            service.ask("sender", "POST", "/v1/transactions/t-1/analyses", json={"moment": "arrival"}),
+            service.ask("reviewer", "POST", path, json=decision, headers={"Idempotency-Key": "k"}),
+        ]
+
+    with serving(store, toy()) as service, closing(sqlite3.connect(store.path)) as another:
+        path = f"/v1/cases/{service.send(body(0.6))['analysis_id']}/reviews"
+        service.send(body(0.2, "late", minute=-5))
+        service.send(body(0.2, "unread", payer=3, payee=4))
+        with store.writing() as connection:
+            connection.execute("PRAGMA busy_timeout = 20")  # milliseconds, and not ten seconds each time
+        another.execute("BEGIN IMMEDIATE")
+        for answer in attempt():
+            assert (answer.status_code, answer.headers.get("Retry-After")) == (503, "5"), answer.text
+            assert answer.json()["status"] == 503
+        (unread,) = service.read("reader", "/v1/transactions/unread")["analyses"]
+        assert unread["result"]["explanation"] is None  # it cannot be kept, so nobody could read it again
+        another.rollback()
+        assert [answer.status_code for answer in attempt()] == [201] * 3
+        assert service.read("reader", "/v1/transactions/unread")["analyses"][0]["result"]["explanation"]
+    assert [one["error"] for one in written(caplog, "a request has failed")] == ["OperationalError"] * 3
+
+
+def test_nothing_is_kept_by_halves_when_the_disk_is_full(store: Store) -> None:
+    def limit(pages: int) -> int:
+        """Set the size that the file may reach. SQLite never leaves it under the one that it has."""
+        with store.writing() as connection:
+            before = connection.execute("PRAGMA max_page_count").fetchone()[0]
+            connection.execute(f"PRAGMA max_page_count = {pages}")
+        return int(before)
+
+    def attempt(number: int) -> httpx.Response:
+        return service.ask("sender", "POST", "/v1/transactions", json=body(0.2, f"t-{number}"))
+
+    with serving(store, toy()) as service:
+        room = limit(1)
+        attempts = ((number, attempt(number)) for number in itertools.count(1))
+        number, answer = next(one for one in attempts if one[1].status_code != 201)
+        assert (answer.status_code, answer.headers.get("Retry-After")) == (503, "5"), answer.text
+        assert service.ask("reader", "GET", f"/v1/transactions/t-{number}").status_code == 404
+        limit(room)
+        assert (attempt(number).status_code, attempt(number + 1).json()["graph_seq"]) == (201, number + 1)
+
+
+def test_a_mistake_in_a_query_is_not_worth_another_try(store: Store, monkeypatch: pytest.MonkeyPatch) -> None:
+    def fail(*_: object) -> None:
+        with store.reading() as connection:
+            connection.execute("SELECT nothing FROM tx")
+
+    monkeypatch.setattr(Analyst, "account", fail)
+    with serving(store, toy()) as service:
+        answer = service.ask("reader", "GET", "/v1/accounts/11/A-1")
+        assert (answer.status_code, "Retry-After" in answer.headers) == (500, False)
 
 
 def test_a_store_that_does_not_answer_is_not_ready(service: Service) -> None:

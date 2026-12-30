@@ -161,8 +161,32 @@ _ANSWER: Final = """SELECT * FROM pragma_journal_mode, pragma_synchronous, pragm
   pragma_recursive_triggers, pragma_cache_size, pragma_query_only"""
 
 
+# What SQLite answers when the file, its folder or its disk does not let it work.
+_OUT_OF_REACH: Final = frozenset(
+    {
+        sqlite3.SQLITE_BUSY,
+        sqlite3.SQLITE_CANTOPEN,
+        sqlite3.SQLITE_FULL,
+        sqlite3.SQLITE_IOERR,
+        sqlite3.SQLITE_PERM,
+        sqlite3.SQLITE_PROTOCOL,
+        sqlite3.SQLITE_READONLY,
+    }
+)
+
+
 class StoreError(UserError):
     """The file is not one that this program can use."""
+
+
+def out_of_reach(error: Exception) -> bool:
+    """Tell whether SQLite cannot use a file now, because somebody has locked it or its disk is full."""
+    return _code(error) in _OUT_OF_REACH
+
+
+def _code(error: Exception) -> int:
+    """Return what SQLite answered, without its details, or 0 if it was not SQLite who failed."""
+    return int(getattr(error, "sqlite_errorcode", 0)) & 0xFF
 
 
 class Store:

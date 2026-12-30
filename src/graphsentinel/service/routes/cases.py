@@ -18,7 +18,7 @@ type CaseId = Annotated[int, Path(ge=1, le=EXACT)]
 type Key = Annotated[str, StringConstraints(pattern=r"^[\x21-\x7e]{1,200}$")]
 
 
-@router.get("/v1/cases", responses=problems(401, 403, 422))
+@router.get("/v1/cases", responses=problems(401, 403, 422, 503))
 def look(
     _: Reviewer,
     analyst: Running,
@@ -30,7 +30,7 @@ def look(
     return cases.page(analyst, state, after, limit)
 
 
-@router.get("/v1/cases/{analysis_id}", responses=problems(401, 403, 404, 422))
+@router.get("/v1/cases/{analysis_id}", responses=problems(401, 403, 404, 422, 503))
 async def read(analysis_id: CaseId, _: Reviewer, analyst: Running) -> cases.Sheet:
     """Tell a case. A blind one has no score, no source and no explanation until somebody decides it."""
     return await cases.sheet(analyst, analysis_id)
@@ -41,7 +41,7 @@ async def read(analysis_id: CaseId, _: Reviewer, analyst: Running) -> cases.Shee
     status_code=201,
     responses={
         200: {"description": "This same request had arrived before"},
-        **problems(400, 401, 403, 404, 409, 413, 422),
+        **problems(400, 401, 403, 404, 409, 413, 422, 503),
     },
 )
 def decide(
