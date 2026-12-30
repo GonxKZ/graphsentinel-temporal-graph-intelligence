@@ -1,5 +1,8 @@
 # Elliptic, version 1, published on 31 July 2019. No other version has come out, although its card was
 # corrected in December 2026 to say which columns were computed later. docs/datos/elliptic.md has the sources.
+#
+# Tables that are already made do not look at this file again. When a change here gives other tables, such as a
+# column that turns out to have been computed later, raise the version of `Manifest` in data/tables.py too.
 
 [files.columns]
 path = "elliptic/elliptic_txs_features.csv.zip"

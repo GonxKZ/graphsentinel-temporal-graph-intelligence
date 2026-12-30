@@ -26,7 +26,7 @@ Con los importes pasa algo parecido. Vienen con decimales, y una suma en coma fl
 - La posición de una operación es su nombre en todo el sistema y no significa nada. Al barajar los ficheros enteros salen las mismas tablas, byte a byte.
 - Nadie puede decir que una operación va antes que otra del mismo minuto. Los detectores solo miran los minutos anteriores.
 - Las columnas del último importe de una cuenta sí notan el orden: si en ese último minuto hizo varias operaciones, se quedan con la que va detrás. Es arbitrario, pero siempre es la misma.
-- Otra huella, o la misma con el texto escrito de otra manera, daría otro nombre a todas las operaciones. Quien la cambie tiene que subir `Manifest.version`, para que nadie lea las tablas viejas.
+- Otra huella, o la misma con el texto escrito de otra manera, daría otro nombre a todas las operaciones. Quien la cambie tiene que subir `Manifest.version`, para que nadie lea las tablas viejas. Lo mismo si es el catálogo el que cambia las tablas, por ejemplo con otro último día o con otra columna entre las que Elliptic calculó más tarde: `prepare` no convierte dos veces los mismos ficheros.
 - Una moneda que no se cambió por dólares en esos cuatro días no tiene precio, y su importe queda como desconocido.
 
 ## Descartado

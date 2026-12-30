@@ -24,7 +24,9 @@ type Converted = tuple[Mapping[str, pl.DataFrame], Mapping[str, int]]  # the tab
 class Manifest(Strict):
     """It holds neither dates nor machines: the same rows always give the same manifest."""
 
-    version: Literal[1] = 1  # it changes with the tables, and those of another version are not read
+    # Raise it whenever the same original files would give other tables, also when it is the catalogue that
+    # has changed. Nothing else says that the ones that somebody already made are old.
+    version: Literal[1] = 1
     sources: Mapping[Inside, Sha256]  # original files, by their path among the downloads
     tables: Mapping[Inside, Sha256]
     counts: Mapping[str, int]

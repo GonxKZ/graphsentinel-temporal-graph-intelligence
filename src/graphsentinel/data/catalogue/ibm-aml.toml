@@ -26,7 +26,8 @@ currencies = [
 ]
 
 # `end` is the day after the period that the official card gives. From then on only the schemes that were
-# under way go on: more than half of those operations are laundering, so they are set aside.
+# under way go on: more than half of those operations are laundering, so they are set aside. Tables that are
+# already made do not look at it again: whoever changes it raises the version of `Manifest` in data/tables.py.
 
 [variants.ibm_hi_small]
 start = 2022-09-01

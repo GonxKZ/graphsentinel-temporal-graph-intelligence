@@ -1,5 +1,7 @@
 """The catalogue says what every original file and every column is, and nobody writes that anywhere else."""
 
+from datetime import date
+
 import pytest
 
 from graphsentinel.data import elliptic, ibm
@@ -27,6 +29,14 @@ def test_the_twelve_columns_with_a_known_scale_give_back_their_unit() -> None:
     scales = {name: column.original for name, column in columns.items() if column.original is not None}
     assert list(scales) == [f"f{i}" for i in (2, 3, 5, 6, 7, 9, 10, 12, 15, 17, 18, 20)]
     assert Scale(unit="BTC", mean=3, deviation=2).value(0.5) == 4
+
+
+def test_the_small_variants_of_amlworld_end_where_their_card_says() -> None:
+    # Tables that are already made do not look at the catalogue again. Whoever changes these days, or the
+    # columns that Elliptic computed later, has to raise `Manifest.version` too.
+    variants = ibm.catalogue().variants
+    ends = {name: variant.end for name, variant in variants.items() if variant.tried}
+    assert ends == {"ibm_hi_small": date(2022, 9, 11), "ibm_li_small": date(2022, 9, 11)}
 
 
 def test_the_rates_are_the_round_ones_of_the_simulator() -> None:
