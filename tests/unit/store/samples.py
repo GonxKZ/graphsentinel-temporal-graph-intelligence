@@ -5,6 +5,7 @@ from typing import Final
 
 from graphsentinel.contracts.events import Currency, Vocabulary
 from graphsentinel.store.operations import (
+    MINUTE,
     Context,
     Detail,
     RawOperation,
@@ -18,12 +19,12 @@ from graphsentinel.store.operations import (
     save_analysis,
 )
 
-MINUTE: Final = 60_000_000  # microseconds
 NOW: Final = 1_700_000_000 // 60 * MINUTE
 VOCABULARY: Final = Vocabulary(
     currencies=(
         Currency(name="Euro", minor_units=100, usd_cents=1.1),
         Currency(name="Token", minor_units=1, usd_cents=None),
+        Currency(name="Dollar", minor_units=100, usd_cents=1),
     ),
     payment_formats=("Wire", "Cash"),
 )
@@ -65,6 +66,7 @@ def stored(
 def detail(**changes: object) -> Detail:
     risk = Risk(risk=0.001, interval=(0.0, 0.1), events=0, withheld=0)
     values: dict[str, object] = {
+        "alert": True,
         "interval": (0.4, 0.6),
         "logits": (-0.4, 0.4),
         "inputs": {"usd": 2.4, "last_usd": None},

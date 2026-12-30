@@ -9,8 +9,11 @@ from graphsentinel.contracts.events import UNKNOWN, Operation
 from graphsentinel.contracts.explanations import EventEffect, Explanation
 from graphsentinel.store.operations import (
     AMOUNT_LIMIT,
+    Account,
+    Partner,
     RawOperation,
     analyses,
+    arrived_late,
     by_seq,
     explanation,
     find,
@@ -19,11 +22,14 @@ from graphsentinel.store.operations import (
     instant,
     last_seq,
     microseconds,
+    partners,
     register,
     save_analysis,
     save_explanation,
     scored,
+    unseen,
 )
+from graphsentinel.store.reviews import Decision, Draw, Source, Verdict, decide, open_case
 from graphsentinel.store.schema import Store, StoreError
 from tests.unit.store.samples import (
     MINUTE,
@@ -91,6 +97,8 @@ def test_several_are_read_at_once_by_their_order_of_arrival(store: Store) -> Non
         {"event_time": "1700000000"},
         {"event_time": "2023-11-14"},
         {"event_time": "1969-12-31T23:59:59Z"},
+        {"event_time": "0001-01-01T00:00:00+01:00"},  # in UTC there is no such year
+        {"event_time": "9999-12-31T23:59:59-01:00"},
         {"tx_id": ""},
         {"tx_id": "a/b"},
         {"tx_id": "."},
@@ -113,7 +121,7 @@ def test_what_nobody_could_read_later_is_rejected(change: dict[str, object]) -> 
 
 
 def test_an_instant_goes_to_microseconds_and_back() -> None:
-    for moment in (datetime(1970, 1, 1, tzinfo=UTC), datetime(9999, 12, 31, 23, 59, 59, 999_999, tzinfo=UTC)):
+    for moment in (datetime(1970, 1, 1, tzinfo=UTC), datetime(9998, 12, 31, 23, 59, 59, 999_999, tzinfo=UTC)):
         assert instant(microseconds(moment)) == moment
     madrid = datetime(2026, 12, 28, 1, 0, tzinfo=timezone(timedelta(hours=1)))
     assert microseconds(madrid) == microseconds(datetime(2026, 12, 28, tzinfo=UTC))
@@ -170,6 +178,66 @@ def test_the_scored_operations_of_an_account_come_in_canonical_order(store: Stor
         assert latest == [kept["loop"].seq, kept["late"].seq]
         risky = scored(connection, payer, **seen, limit=10, since=kept["loop"].minute, at_least=0.6)
         assert risky.events.event.tolist() == [kept["late"].seq]
+        others = scored(connection, payer, **seen, limit=10, without=kept["loop"].seq).events.event.tolist()
+        assert others == [kept["early"].seq, kept["late"].seq]
+
+
+def test_a_blind_case_takes_its_score_out_of_the_accounts_until_somebody_decides(store: Store) -> None:
+    with store.writing() as connection:
+        kept = [stored(connection, f"t-{minute}", minute, 1, 2) for minute in range(3)]
+        found = [analysed(connection, one, 0.5) for one in kept]
+        for place, blind in ((0, False), (1, True)):
+            draw = Draw(Source.SCORE, blind=blind, inclusion_probability=1)
+            open_case(connection, found[place], draw, "p-1", NOW)
+        asked = {"cut": kept[2].minute + 1, "graph_seq": 3, "limit": 10}
+        before = scored(connection, kept[0].payer_id, **asked)
+        assert (before.events.event.tolist(), before.withheld) == ([1, 3], 1)
+        risky = scored(connection, kept[0].payer_id, **{**asked, "limit": 2}, at_least=0.1)
+        assert (risky.events.event.tolist(), risky.withheld) == ([1, 3], 0)
+        decision = Decision(expected_version=0, verdict=Verdict.LICIT, reason="A salary")
+        decide(connection, found[1].analysis_id, "ana", "key", decision, NOW)
+        after = scored(connection, kept[0].payer_id, **asked)
+        assert (after.events.event.tolist(), after.withheld) == ([1, 2, 3], 0)
+
+
+def test_what_an_analysis_could_not_see_of_an_account(store: Store) -> None:
+    with store.writing() as connection:
+        own, *rest = [
+            stored(connection, name, minute, payer, payee)
+            for name, minute, payer, payee in (
+                ("own", 10, 1, 2),
+                ("after", 12, 2, 1),
+                ("same-minute", 10, 1, 3),
+                ("late", 4, 3, 1),
+                ("loop", 11, 1, 1),
+                ("elsewhere", 12, 2, 3),
+            )
+        ]
+        seen = {"cut": own.minute, "graph_seq": own.seq, "without": own.seq}
+        found = unseen(connection, own.payer_id, **seen, limit=10)
+        assert [one.raw.tx_id for one in found] == ["after", "loop", "same-minute", "late"]
+        assert found == [rest[place] for place in (0, 3, 1, 2)]
+        assert [one.raw.tx_id for one in unseen(connection, own.payer_id, **seen, limit=1)] == ["after"]
+        accounts = {own.payer_id, own.payee_id}
+        assert arrived_late(connection, accounts, cut=own.minute, graph_seq=own.seq)
+        assert not arrived_late(connection, accounts, cut=own.minute, graph_seq=rest[2].seq)
+        assert not arrived_late(connection, {own.payee_id}, cut=own.minute, graph_seq=own.seq)
+
+
+def test_the_accounts_that_an_account_deals_with_most(store: Store) -> None:
+    with store.writing() as connection:
+        ends = ((1, 9), (1, 2), (2, 1), (1, 3), (1, 1), (1, 3), (3, 1), (4, 1), (1, 5))
+        one = [stored(connection, f"t-{minute}", minute, *both) for minute, both in enumerate(ends)][-1]
+        account = find_account(connection, 11, "A-1")
+        assert account
+        asked = {"since": one.minute - 7, "cut": one.minute, "graph_seq": one.seq}
+        found = partners(connection, account, **asked, limit=2)
+        assert found == [
+            Partner(Account(bank=13, number="A-3"), sent=2, received=1, last_minute=one.minute - 2),
+            Partner(Account(bank=12, number="A-2"), sent=1, received=1, last_minute=one.minute - 6),
+        ]
+        every = partners(connection, account, **asked, limit=9)
+        assert [one.account.number for one in every] == ["A-3", "A-2", "A-4"]
 
 
 def test_without_scores_there_is_nothing_to_derive(store: Store) -> None:

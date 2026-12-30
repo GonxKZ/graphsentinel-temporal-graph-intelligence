@@ -3,13 +3,13 @@
 import json
 import re
 import sqlite3
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Final
 
 import numpy as np
-from pydantic import AwareDatetime, BeforeValidator, Field, StringConstraints, TypeAdapter, field_validator
+from pydantic import AfterValidator, AwareDatetime, BeforeValidator, Field, StringConstraints, TypeAdapter
 
 from graphsentinel.contracts.arrays import Ints
 from graphsentinel.contracts.events import Operation, Vocabulary
@@ -19,8 +19,10 @@ from graphsentinel.contracts.timing import Strict
 from graphsentinel.store.schema import StoreError
 
 EPOCH: Final = datetime(1970, 1, 1, tzinfo=UTC)
+LAST: Final = datetime(9999, 1, 1, tzinfo=UTC)  # nearer to the end, UTC could need the year 10000
 # Nine times the largest of IBM. An account needs thousands of operations like it to overflow a sum.
 AMOUNT_LIMIT: Final = 10**15
+MINUTE: Final = 60_000_000  # microseconds
 EXACT: Final = 2**53 - 1  # the largest whole number that every reader of JSON keeps as it is
 
 
@@ -31,12 +33,18 @@ def _written(value: object) -> object:
     raise ValueError("an instant is written like 2026-12-28T10:30:00Z")
 
 
+def _in_utc(moment: datetime) -> datetime:
+    if not EPOCH <= moment < LAST:
+        raise ValueError("an instant is between the years 1970 and 9998")
+    return moment.astimezone(UTC)
+
+
 # It goes in the path of a URL, so it holds nothing that would have to be escaped there.
 type Name = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9._~:-]{0,99}$")]
 type Label = Annotated[str, StringConstraints(pattern=r"^[^\x00-\x1f\x7f]{1,50}$")]
 type Bank = Annotated[int, Field(ge=0, le=EXACT)]
 type Amount = Annotated[int, Field(strict=True, ge=0, le=AMOUNT_LIMIT)]
-type Instant = Annotated[AwareDatetime, BeforeValidator(_written)]
+type Instant = Annotated[AwareDatetime, BeforeValidator(_written), AfterValidator(_in_utc)]
 
 
 def microseconds(moment: datetime) -> int:
@@ -67,13 +75,6 @@ class RawOperation(Strict):
     currency_received: Label
     payment_format: Label
 
-    @field_validator("event_time")
-    @classmethod
-    def _in_utc(cls, moment: datetime) -> datetime:
-        if moment < EPOCH:
-            raise ValueError("an operation cannot be earlier than 1970")
-        return moment.astimezone(UTC)
-
 
 @dataclass(frozen=True, slots=True)
 class StoredOperation:
@@ -98,10 +99,10 @@ class StoredOperation:
         )
 
 
-INSERT_ACCOUNT: Final = """
+_INSERT_ACCOUNT: Final = """
 INSERT INTO account (bank, number) VALUES (?, ?) ON CONFLICT (bank, number) DO NOTHING
 """
-INSERT_OPERATION: Final = """
+_INSERT_OPERATION: Final = """
 INSERT INTO tx (tx_id, event_time, minute, received_at, payer_id, payee_id, amount_paid, currency_paid,
   amount_received, currency_received, payment_format, usd_cents)
 VALUES (:tx_id, :event_time, :event_time / 60000000, :received_at,
@@ -112,24 +113,36 @@ VALUES (:tx_id, :event_time, :event_time / 60000000, :received_at,
 
 
 def insert(connection: sqlite3.Connection, raw: RawOperation, usd_cents: int, now: int) -> StoredOperation:
-    payer, payee = raw.payer, raw.payee
-    connection.executemany(INSERT_ACCOUNT, [(payer.bank, payer.number), (payee.bank, payee.number)])
-    values = raw.model_dump(exclude={"payer", "payee", "event_time"})
-    done = connection.execute(
-        INSERT_OPERATION,
-        {
-            **values,
-            "event_time": microseconds(raw.event_time),
-            "received_at": now,
-            "payer_bank": payer.bank,
-            "payer_number": payer.number,
-            "payee_bank": payee.bank,
-            "payee_number": payee.number,
-            "usd_cents": usd_cents,
-        },
-    )
-    seq = done.lastrowid or 0
+    insert_many(connection, [(raw, usd_cents)], now)
+    seq = last_seq(connection)
     return by_seq(connection, [seq])[seq]
+
+
+def insert_many(
+    connection: sqlite3.Connection, operations: Sequence[tuple[RawOperation, int]], now: int
+) -> None:
+    """Add them in this order, each one with its cents of a dollar, and the accounts that are new."""
+    ends = ((end.bank, end.number) for raw, _ in operations for end in (raw.payer, raw.payee))
+    connection.executemany(_INSERT_ACCOUNT, dict.fromkeys(ends))
+    connection.executemany(_INSERT_OPERATION, (_row(raw, usd_cents, now) for raw, usd_cents in operations))
+
+
+def _row(raw: RawOperation, usd_cents: int, now: int) -> dict[str, str | int]:
+    return {
+        "tx_id": raw.tx_id,
+        "event_time": microseconds(raw.event_time),
+        "received_at": now,
+        "payer_bank": raw.payer.bank,
+        "payer_number": raw.payer.number,
+        "payee_bank": raw.payee.bank,
+        "payee_number": raw.payee.number,
+        "amount_paid": raw.amount_paid,
+        "currency_paid": raw.currency_paid,
+        "amount_received": raw.amount_received,
+        "currency_received": raw.currency_received,
+        "payment_format": raw.payment_format,
+        "usd_cents": usd_cents,
+    }
 
 
 def find(connection: sqlite3.Connection, tx_id: str) -> StoredOperation | None:
@@ -157,6 +170,73 @@ def _operation(row: sqlite3.Row) -> StoredOperation:
     )
     names = ("seq", "minute", "payer_id", "payee_id", "usd_cents", "received_at")
     return StoredOperation(**{name: row[name] for name in names}, raw=raw)
+
+
+_UNSEEN: Final = """
+SELECT seq FROM movement
+WHERE account_id = :account AND (minute >= :cut OR seq > :graph_seq) AND seq <> :without
+  AND (direction = 'sent' OR counterparty <> account_id)
+ORDER BY minute DESC, seq DESC LIMIT :limit
+"""
+
+
+def unseen(
+    connection: sqlite3.Connection, account: int, *, cut: int, graph_seq: int, without: int, limit: int
+) -> list[StoredOperation]:
+    """Return the latest operations of an account that an analysis could not see, from the newest."""
+    asked = {"account": account, "cut": cut, "graph_seq": graph_seq, "without": without, "limit": limit}
+    seqs = [row["seq"] for row in connection.execute(_UNSEEN, asked)]
+    found = by_seq(connection, seqs)
+    return [found[seq] for seq in seqs]
+
+
+_ARRIVED_LATE: Final = """
+SELECT EXISTS (
+  SELECT 1 FROM movement
+  WHERE account_id IN (SELECT value FROM json_each(:accounts)) AND minute < :cut AND seq > :graph_seq
+)
+"""
+
+
+def arrived_late(
+    connection: sqlite3.Connection, accounts: Collection[int], *, cut: int, graph_seq: int
+) -> bool:
+    """Tell whether the past of these accounts has something more than what was seen then."""
+    asked = {"accounts": json.dumps(list(accounts)), "cut": cut, "graph_seq": graph_seq}
+    return bool(connection.execute(_ARRIVED_LATE, asked).fetchone()[0])
+
+
+@dataclass(frozen=True, slots=True)
+class Partner:
+    """An account that another one deals with, and in how many operations of each kind."""
+
+    account: Account
+    sent: int
+    received: int
+    last_minute: int
+
+
+_PARTNERS: Final = """
+SELECT bank, number, sum(direction = 'sent') AS sent, sum(direction = 'received') AS received,
+  max(minute) AS last_minute
+FROM movement JOIN account ON account.account_id = counterparty
+WHERE movement.account_id = :account AND counterparty <> :account
+  AND minute >= :since AND minute < :cut AND seq <= :graph_seq
+GROUP BY counterparty ORDER BY count(*) DESC, last_minute DESC, counterparty LIMIT :limit
+"""
+
+
+def partners(
+    connection: sqlite3.Connection, account: int, *, since: int, cut: int, graph_seq: int, limit: int
+) -> list[Partner]:
+    """Return the accounts that it deals with most, from the most frequent."""
+    asked = {"account": account, "since": since, "cut": cut, "graph_seq": graph_seq, "limit": limit}
+    return [
+        Partner(
+            Account(bank=row["bank"], number=row["number"]), row["sent"], row["received"], row["last_minute"]
+        )
+        for row in connection.execute(_PARTNERS, asked)
+    ]
 
 
 def last_seq(connection: sqlite3.Connection) -> int:
@@ -192,14 +272,15 @@ class Relation(Strict):
 class Group(Strict):
     """Risky operations joined by the accounts that they share, with this one among them."""
 
-    events: tuple[int, ...]
+    operations: int
+    latest: tuple[str, ...]  # some of them, by their identifier
     accounts: int
     expected_illicit: float
     density: float
     first_minute: int
     last_minute: int
     usd_cents: int
-    truncated: bool
+    truncated: bool  # it goes on, but nobody followed it further
 
 
 class Signals(Strict):
@@ -214,6 +295,7 @@ class Signals(Strict):
 class Detail(Strict):
     """What an analysis says besides its probability."""
 
+    alert: bool  # the probability passed the threshold of its model
     interval: tuple[float, float]  # lowest and highest seed
     logits: tuple[float, ...]
     inputs: Mapping[str, Annotated[float | None, BeforeValidator(lambda x: None if x != x else x)]]
@@ -308,14 +390,14 @@ class Scored:
 # A transfer from an account to itself is sent and received, and counts once. The history that was
 # imported has no scores, and an account can have thousands of operations there: they are skipped.
 _SCORED: Final = """
-SELECT seq, minute, usd_cents, score,
+SELECT seq, minute, usd_cents, score, blind,
   CASE direction WHEN 'sent' THEN account_id ELSE counterparty END AS payer,
-  CASE direction WHEN 'sent' THEN counterparty ELSE account_id END AS payee,
-  EXISTS (SELECT 1 FROM blind_tx WHERE blind_tx.tx_seq = seq) AS blind
-FROM movement
+  CASE direction WHEN 'sent' THEN counterparty ELSE account_id END AS payee
+FROM (SELECT *, EXISTS (SELECT 1 FROM blind_tx WHERE tx_seq = seq) AS blind FROM movement)
 JOIN analysis ON analysis_id = (SELECT min(analysis_id) FROM analysis WHERE tx_seq = seq)
 WHERE account_id = :account AND minute >= :since AND minute < :cut AND seq <= :graph_seq
-  AND seq >= (SELECT min(tx_seq) FROM analysis) AND score >= :at_least
+  AND seq >= (SELECT min(tx_seq) FROM analysis) AND seq <> :without
+  AND (:at_least = 0 OR score >= :at_least AND NOT blind)
   AND (direction = 'sent' OR counterparty <> account_id)
 ORDER BY minute DESC, seq DESC LIMIT :limit
 """
@@ -330,10 +412,15 @@ def scored(
     limit: int,
     since: int = 0,
     at_least: float = 0,
+    without: int = 0,
 ) -> Scored:
-    """Return the latest scored operations of an account, in canonical order, with their first score."""
-    asked = {"account": account, "cut": cut, "graph_seq": graph_seq, "limit": limit}
-    rows = connection.execute(_SCORED, {**asked, "since": since, "at_least": at_least}).fetchall()[::-1]
+    """Return the latest scored operations of an account, in canonical order, with their first score.
+
+    With `at_least`, the ones that somebody has to judge without their score are not even counted: being
+    there would tell that they pass it.
+    """
+    seen = {"account": account, "since": since, "cut": cut, "graph_seq": graph_seq, "without": without}
+    rows = connection.execute(_SCORED, {**seen, "at_least": at_least, "limit": limit}).fetchall()[::-1]
     known = [row for row in rows if not row["blind"]]
 
     def whole(name: str) -> Ints:
