@@ -111,6 +111,12 @@ def test_it_says_how_far_the_list_can_be_trusted() -> None:
     assert "the overlap with this list is 0.80" in text
 
 
+def test_a_stability_that_nobody_could_measure_is_not_told() -> None:
+    text = "\n".join(told(replace(FOUND, stability=None)))
+    assert "without these 5 the score changes 0.350" in text
+    assert "overlap" not in text
+
+
 def test_a_history_that_hardly_counted_has_no_list() -> None:
     text = told(
         replace(FOUND, notes=("history_hardly_counts",), fidelity=None, stability=None, counterfactual=None)

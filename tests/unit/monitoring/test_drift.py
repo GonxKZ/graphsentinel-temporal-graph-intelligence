@@ -222,3 +222,8 @@ def test_every_operation_needs_all_its_numbers() -> None:
     empty = np.zeros(2, dtype=np.bool_)
     with pytest.raises(ValueError, match="amount"):
         Observed(np.array([1, 2]), np.array([0.1, 0.2]), empty, empty, columns)
+
+
+def test_operations_out_of_order_are_refused() -> None:
+    with pytest.raises(ValueError, match="sorted by minute"):
+        taken(LATER, np.arange(len(LATER.minute))[::-1])
