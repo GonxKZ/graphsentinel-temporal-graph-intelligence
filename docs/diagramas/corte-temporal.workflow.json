@@ -1,0 +1,45 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Qué puede ver cada decisión",
+    "quality_profile": "showcase",
+    "legend": { "mode": "hidden" }
+  },
+  "phases": [
+    { "id": "sees", "label": "Qué se puede ver", "fromCol": 0, "toCol": 1 },
+    { "id": "reads", "label": "Qué se lee", "fromCol": 2, "toCol": 3, "variant": "emphasis" },
+    { "id": "uses", "label": "Quién lo usa", "fromCol": 4, "toCol": 4, "variant": "dashed" }
+  ],
+  "lanes": [
+    { "id": "arrival", "label": "Una operación, al llegar" },
+    { "id": "snapshot", "label": "Una operación, con instantáneas" },
+    { "id": "close", "label": "Una operación, al cierre" },
+    { "id": "step_arrival", "label": "Una transacción, al llegar" },
+    { "id": "step_close", "label": "Una transacción, al cierre" }
+  ],
+  "mainPath": ["at_arrival", "cut", "history", "detectors"],
+  "nodes": [
+    { "id": "at_arrival", "lane": "arrival", "col": 0, "type": "external", "label": "c = t", "sublabel": "lo anterior a su minuto", "width": 170 },
+    { "id": "at_snapshot", "lane": "snapshot", "col": 0, "type": "external", "label": "c = ⌊t / w⌋ · w", "sublabel": "hasta el último tramo cerrado", "width": 190 },
+    { "id": "at_close", "lane": "close", "col": 0, "type": "external", "label": "c = t + espera", "sublabel": "y lo que pasa mientras espera", "width": 190 },
+    { "id": "spends", "lane": "step_arrival", "col": 0, "type": "external", "label": "spent", "sublabel": "las transacciones que gasta", "width": 180 },
+    { "id": "spent_by", "lane": "step_close", "col": 0, "type": "external", "label": "spender", "sublabel": "y las que la gastan a ella", "width": 170 },
+    { "id": "cut", "lane": "snapshot", "col": 1, "type": "security", "label": "Timing.cuts", "sublabel": "solo lo de antes de c", "width": 150 },
+    { "id": "tree", "lane": "arrival", "col": 2, "type": "backend", "label": "TemporalIndex", "sublabel": "árbol de vecinos", "width": 150 },
+    { "id": "history", "lane": "close", "col": 2, "type": "backend", "label": "cached_history", "sublabel": "columnas de historia", "width": 150 },
+    { "id": "means", "lane": "step_arrival", "col": 2, "type": "backend", "label": "neighbour_means", "sublabel": "medias de vecinas", "width": 150 },
+    { "id": "detectors", "lane": "close", "col": 4, "type": "backend", "label": "Modelos de tabla", "sublabel": "detectors/", "width": 140 }
+  ],
+  "edges": [
+    { "from": "at_arrival", "to": "cut" },
+    { "from": "at_snapshot", "to": "cut" },
+    { "from": "at_close", "to": "cut" },
+    { "from": "cut", "to": "tree" },
+    { "from": "cut", "to": "history" },
+    { "from": "spends", "to": "means" },
+    { "from": "spent_by", "to": "means" },
+    { "from": "history", "to": "detectors" },
+    { "from": "means", "to": "detectors" }
+  ]
+}
