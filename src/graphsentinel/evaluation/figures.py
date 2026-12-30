@@ -36,7 +36,7 @@ def svg(drawing: Drawing) -> str:
             _lines(figure, drawing)
         else:
             _intervals(figure, drawing)
-        figure.suptitle(drawing.title, x=0.01, ha="left", color=INK, fontsize=10.5, fontweight="semibold")
+        figure.suptitle(drawing.title, x=0.01, ha="left", color=INK, fontsize=10.5, fontweight="bold")
         text = StringIO()
         figure.savefig(text, format="svg", metadata={"Date": None, "Creator": None})
     return "".join(f"{line.rstrip()}\n" for line in text.getvalue().splitlines())

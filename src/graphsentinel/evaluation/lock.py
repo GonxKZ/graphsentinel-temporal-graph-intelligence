@@ -68,6 +68,8 @@ def lock(root: Path, reason: str | None = None) -> tuple[Entry, ...]:
 def allowed(place: Place, results: Path) -> str:
     """Return the commit that locked this experiment, or refuse to open the test for it."""
     root, file = place.root, place.path.relative_to(place.root).as_posix()
+    if not (root / _LOCK).exists():
+        raise LockError(f"nothing is locked: commit {file} and then use `graphsentinel experiments lock`")
     digest = _digest(place.path)
     if unsaved := _unsaved(root, file, _LOCK):
         raise LockError(f"the test is not opened with changes that are in no commit: {', '.join(unsaved)}")

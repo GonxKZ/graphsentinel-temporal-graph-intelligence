@@ -34,6 +34,11 @@ METRIC: Final[Mapping[str, str]] = {
     "expected_share_illicit": "Proporción que parece haber",
 }
 ANSWER: Final = {"yes": "Sí", "no": "No", "cannot_tell": "No se distinguen"}
+EXPECTS: Final = {  # from another variant, and from a number
+    "better": ("gana a", "pasa de"),
+    "not_worse": ("no pierde con", "no baja de"),
+    "worse": ("pierde con", "no llega a"),
+}
 _WORDS: Final = {
     "yes": "sí",
     "no": "no",
@@ -97,8 +102,14 @@ def first(period: Period, *, daily: bool) -> int:
     return (period.score_start - period.train_start) // DAY + 1 if daily else period.score_start
 
 
-def when(period: Period, *, daily: bool) -> str:
-    start = first(period, daily=daily)
-    length = -(-(period.score_end - period.score_start) // DAY) if daily else period.score_end - start
+def when(*periods: Period, daily: bool) -> str:
+    """Name what some windows score: «paso 5», «pasos 5–6 y 7–8», «días 7, 8 y 9»."""
+    told: list[str] = []
+    for period in periods:
+        start = first(period, daily=daily)
+        length = -(-(period.score_end - period.score_start) // DAY) if daily else period.score_end - start
+        told.append(f"{start}" if length == 1 else f"{start}–{start + length - 1}")
     name = "día" if daily else "paso"
-    return f"{name} {start}" if length == 1 else f"{name}s {start}–{start + length - 1}"
+    if told[1:]:
+        return f"{name}s {', '.join(told[:-1])} y {told[-1]}"
+    return f"{name}s {told[0]}" if "–" in told[0] else f"{name} {told[0]}"

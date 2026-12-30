@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from graphsentinel.contracts.timing import Period
     from graphsentinel.evaluation.results import ComparisonResult, ExperimentResult
     from graphsentinel.evaluation.runner import Step
 
@@ -35,7 +36,7 @@ def _run(options: argparse.Namespace) -> int:
 
     runner = Runner(options.results)
     for path in options.files:
-        print(path)
+        print(path, flush=True)
         result, written = runner.run(path, _tell)
         _summarise(result)
         print(f"\n{written}\n")
@@ -43,22 +44,28 @@ def _run(options: argparse.Namespace) -> int:
 
 
 def _tell(step: Step) -> None:
-    record, period = step.run.record, step.run.record.period
+    record = step.run.record
     took = "already done" if step.repeated else f"{record.provenance.seconds:.1f} s"
-    control = f" with {record.control}" if record.control else ""
     print(
-        f"  {step.number:>3}/{step.total}  {record.detector}{control}, seed {record.seed}, "
-        f"{period.score_start} to {period.score_end}: {took}",
+        f"  {step.number:>3}/{step.total}  {step.variant}, seed {record.seed}, "
+        f"{_told(record.dataset, record.period)}: {took}",
         flush=True,
     )
+
+
+def _told(dataset: str, *periods: Period) -> str:
+    from graphsentinel.components import DATASETS
+    from graphsentinel.evaluation.blocks import span
+
+    return ", ".join(span(DATASETS.load(dataset).world, one) for one in periods)
 
 
 def _summarise(result: ExperimentResult) -> None:
     """Show what decides. The rest is in the file."""
     print("\n  Mean of windows and seeds")
     for one in result.estimates:
-        low, high = one.interval
-        print(f"    {one.variant:<24}{one.metric:<30}{one.value:.3f}  [{low:.3f}, {high:.3f}]")
+        (low, high), where = one.interval, _told(result.dataset, *one.periods)
+        print(f"    {one.variant:<24}{one.metric:<30}{one.value:.3f}  [{low:.3f}, {high:.3f}]  {where}")
     for one in result.comparisons:
         print(f"  {one.asked.question}\n    {_answer(one)}")
     for note in result.notes:

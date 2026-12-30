@@ -18,6 +18,7 @@ from graphsentinel.evaluation.drawings import Drawing, Intervals, Lines, Row, St
 from graphsentinel.evaluation.results import ExperimentResult, MetricEstimate, VariantResult
 from graphsentinel.evaluation.wording import (
     ANSWER,
+    EXPECTS,
     METRIC,
     between,
     cell,
@@ -90,17 +91,15 @@ def _summary(result: ExperimentResult, metrics: str = "average_precision", varia
     """Give the mean of windows and seeds, with its interval where there is one."""
     daily, names, rows = _daily(result), _named(metrics), list[list[str]]()
     for name, windows in _together(result, variants):
-        told = ", ".join(when(one.period, daily=daily) for one in windows)
-        row = [f"`{name}`", told]
+        row = [f"`{name}`", when(*(one.period for one in windows), daily=daily)]
         for metric in names:
             means = [np.mean(found) for one in windows if (found := _values(one, metric))]
             text = measure(metric, float(np.mean(means)) if means else None)
             if known := _estimate(result, metric, windows):
                 text = f"{text} {between(known.interval)}"
-            # The first window has no earlier one to calibrate with.
-            row.append(
-                f"{text} (en {len(means)} de {len(windows)})" if 0 < len(means) < len(windows) else text
-            )
+            if 0 < len(means) < len(windows):  # the first one has no earlier one to calibrate with
+                text = f"{text} ({len(means)} ventana{'s' if means[1:] else ''} de {len(windows)})"
+            row.append(text)
         rows.append(row)
     return _grid(["Variante", "Puntúa", *map(titled, names)], rows, names=2)
 
@@ -183,32 +182,32 @@ def _comparisons(result: ExperimentResult, family: str = "") -> str:
         asked = one.asked
         if family and asked.family != family:
             continue
-        margin = f" por {number(asked.margin)}" if asked.margin else ""
-        against = number(asked.against) if isinstance(asked.against, float) else f"`{asked.against}`"
-        expects = {"better": "gana a", "worse": "pierde con", "not_worse": "no pierde con"}[asked.expects]
+        alone = isinstance(asked.against, float)
+        against = cell(asked.against) if alone else f"`{asked.against}`"
+        margin = f" por más de {cell(asked.margin)}" if asked.margin else ""
         rows.append(
             [
                 cell(asked.question),
-                f"`{asked.variant}` {expects} {against}{margin}",
+                f"`{asked.variant}` {EXPECTS[asked.expects][alone]} {against}{margin}",
+                ANSWER[one.answer],
                 titled(asked.metric),
                 f"{number(one.difference, signed=True)} {between(one.interval, signed=True)}",
                 "< 0,001" if one.adjusted_p_value < 0.001 else number(one.adjusted_p_value),
                 "{} de {}".format(*one.periods_won),
                 number(one.detectable),
-                ANSWER[one.answer],
             ]
         )
     header = [
         "Pregunta",
         "Se espera",
+        "Respuesta",
         "Métrica",
         "Diferencia e intervalo del 95 %",
         "p corregida",
         "Se cumple en",
         "Se habría visto desde",
-        "Respuesta",
     ]
-    return _grid(header, rows, names=3)
+    return _grid(header, rows, names=4)
 
 
 def _table(result: ExperimentResult | Table, columns: str = "") -> str:

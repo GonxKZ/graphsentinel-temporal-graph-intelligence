@@ -24,6 +24,7 @@ class Step:
 
     number: int
     total: int
+    variant: str  # the first one that needs it
     run: Run
     repeated: bool  # somebody had already done it
 
@@ -44,10 +45,10 @@ class Runner:
             if self._results is not None:
                 raise ExperimentError("the test is opened once, so its result goes where everybody sees it")
             locked_by = allowed(plan.place, results)
-        requests = plan.requests()
-        for number, request in enumerate(requests, 1):
+        trainings = plan.trainings()
+        for number, (variant, request) in enumerate(trainings, 1):
             repeated = Run.find(request) is not None
-            tell(Step(number, len(requests), obtain(request, self._library), repeated))
+            tell(Step(number, len(trainings), variant, obtain(request, self._library), repeated))
         result, target = self._judge.judge(plan, locked_by), results / f"{plan.place}.json"
         write(result, target)
         return result, target

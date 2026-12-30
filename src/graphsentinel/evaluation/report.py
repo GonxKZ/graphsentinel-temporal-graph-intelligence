@@ -12,6 +12,7 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from hashlib import sha256
 from inspect import signature
+from os.path import normpath
 from pathlib import Path
 from typing import Final
 
@@ -129,7 +130,7 @@ class Report:
         file = options.pop("file", "")
         if not file.endswith(".svg"):
             raise ExperimentError("a figure needs `file=<name>.svg`")
-        path = document.parent / file
+        path = Path(normpath(document.parent / file))
         if not path.resolve().is_relative_to(self._root.resolve()):
             raise ExperimentError(f"{file} is out of the repository")
         drawing = _call(FIGURES[kind], result, options)

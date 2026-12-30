@@ -10,13 +10,14 @@ import pytest
 
 from graphsentinel.components import DATASETS
 from graphsentinel.contracts.runs import Table
+from graphsentinel.contracts.timing import Period
 from graphsentinel.evaluation import ExperimentError
 from graphsentinel.evaluation.metrics import METRICS
 from graphsentinel.evaluation.report import Report
 from graphsentinel.evaluation.results import ExperimentResult
 from graphsentinel.evaluation.runner import Runner
 from graphsentinel.evaluation.tables import FIGURES, TABLES, as_table
-from graphsentinel.evaluation.wording import METRIC, cell, measure, number
+from graphsentinel.evaluation.wording import ANSWER, METRIC, cell, measure, number, when
 from graphsentinel.provenance import Clock
 from tests.unit.evaluation.folders import SMALL, experiment
 
@@ -87,7 +88,7 @@ def test_every_kind_is_written_and_then_nothing_is_wrong(repository: Path) -> No
     assert Report(repository).write() == []
     text = path.read_text(encoding="utf-8")
     assert text.count("Before.") == text.count("After.") == len(ALL)
-    assert "| `neighbours` | pasos 5–6, pasos 7–8 |" in text
+    assert "| `neighbours` | pasos 5–6 y 7–8 |" in text
 
 
 def test_the_tables_say_what_the_result_says(repository: Path, answered: ExperimentResult) -> None:
@@ -99,8 +100,23 @@ def test_the_tables_say_what_the_result_says(repository: Path, answered: Experim
     row = " | ".join(number(card.metrics["average_precision"]) for card in cells)
     assert f"| `alone` | pasos 5–6 | {row} |" in text
     (asked,) = answered.comparisons
-    assert "| Do the neighbours help? | `neighbours` gana a `alone` | AP ↑ | " in text
+    assert (
+        f"| Do the neighbours help? | `neighbours` gana a `alone` | {ANSWER[asked.answer]} | AP ↑ | " in text
+    )
     assert f"| {number(asked.difference, signed=True)} [" in text
+
+
+def test_the_windows_of_the_test_are_never_averaged(answered: ExperimentResult) -> None:
+    assert "| `alone` | pasos 5–6 y 7–8 |" in TABLES["summary"](answered)
+    text = TABLES["summary"](answered.model_copy(update={"partition": "test"}))
+    assert "| `alone` | pasos 5–6 |" in text
+    assert "| `alone` | pasos 7–8 |" in text
+
+
+def test_a_single_seed_has_no_deviation(answered: ExperimentResult) -> None:
+    alone = tuple(one.model_copy(update={"by_seed": one.by_seed[:1]}) for one in answered.variants)
+    assert " ± " in TABLES["windows"](answered)
+    assert "±" not in TABLES["windows"](answered.model_copy(update={"variants": alone}))
 
 
 def test_a_table_changed_by_hand_is_found(repository: Path) -> None:
@@ -162,12 +178,26 @@ def test_a_result_whose_question_has_changed_is_refused(repository: Path) -> Non
         ("estimates area/small file=/small.svg", "out of the repository"),
         ("lines area/small x=start y=f1 by=average_precision file=a.svg", "cannot be told apart"),
         ("comparisons area/small family=h9", "nothing to put"),
+        ("differences area/small family=h9 file=a.svg", "one scale"),
+        ("estimates area/small metric=roc_auc file=a.svg", "has no interval"),
+        ("over-time area/small metric=f1_over_time file=a.svg", "no step or day defines f1_over_time"),
     ],
 )
 def test_a_mark_that_asks_for_something_else_is_refused(asked: str, message: str, repository: Path) -> None:
     document(repository, asked)
     with pytest.raises(ExperimentError, match=message):
         Report(repository).write()
+
+
+def test_a_file_that_is_not_a_result_is_refused(repository: Path) -> None:
+    (repository / "results" / "area" / "broken.json").write_text("{}", encoding="utf-8")
+    with pytest.raises(ExperimentError, match="neither the result of an experiment nor a table"):
+        Report(repository)
+
+
+def test_a_document_that_is_not_there_is_named(repository: Path) -> None:
+    with pytest.raises(ExperimentError, match=r"nothing\.md: No such file"):
+        Report(repository).write([repository / "nothing.md"])
 
 
 def test_a_mark_that_nobody_closes_is_refused(repository: Path) -> None:
@@ -253,6 +283,19 @@ def test_numbers_are_written_as_in_spanish() -> None:
         "93",
         "—",
     ]
+
+
+def test_windows_are_named_by_their_steps_or_by_their_days() -> None:
+    def scoring(start: int, end: int) -> Period:
+        return Period(train_start=100, train_end=start, score_start=start, score_end=end)
+
+    assert when(scoring(105, 106), daily=False) == "paso 105"
+    assert when(scoring(105, 107), daily=False) == "pasos 105–106"
+    assert when(scoring(105, 107), scoring(107, 109), daily=False) == "pasos 105–106 y 107–108"
+    days = [scoring(100 + 1440 * day, 100 + 1440 * (day + 1)) for day in (4, 5, 6)]
+    assert when(days[0], daily=True) == "día 5"  # counted from the first one of the data
+    assert when(*days, daily=True) == "días 5, 6 y 7"
+    assert when(scoring(100, 100 + 2 * 1440), daily=True) == "días 1–2"
 
 
 def test_the_command_tells_what_is_wrong(

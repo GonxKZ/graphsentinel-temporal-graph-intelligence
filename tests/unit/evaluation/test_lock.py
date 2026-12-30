@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from graphsentinel.cli import main
 from graphsentinel.evaluation.lock import LockError, allowed, lock
 from graphsentinel.evaluation.plan import Place
 from graphsentinel.evaluation.results import write
@@ -64,10 +65,10 @@ def test_what_is_locked_stays_and_adding_more_needs_a_reason(repository: Path) -
     commit(repository)
     with pytest.raises(LockError, match="--reason"):
         lock(repository)
-    (second,) = lock(repository, "the first one had two hops too few")
+    (second,) = lock(repository, "the first one had one hop too few")
     saved = json.loads((repository / "experiments" / "lock.json").read_text(encoding="utf-8"))
     assert [one["sha256"] for one in saved["entries"]] == [first.sha256, second.sha256]
-    assert second.reason == "the first one had two hops too few"
+    assert second.reason == "the first one had one hop too few"
 
 
 def test_a_file_that_is_in_no_commit_is_not_locked(repository: Path) -> None:
@@ -110,7 +111,7 @@ def open_when_the_same_file_was_answered_with_another_name(root: Path) -> None:
 @pytest.mark.parametrize(
     ("prepare", "message"),
     [
-        (open_without_a_lock, "in no commit: experiments/lock.json"),
+        (open_without_a_lock, "nothing is locked: commit experiments/final/small.toml"),
         (open_after_changing_it, "is not in experiments/lock.json as it is now"),
         (open_with_unsaved_changes, "in no commit: experiments/final/small.toml"),
         (open_with_the_lock_out_of_git, "in no commit: experiments/lock.json"),
@@ -155,5 +156,32 @@ def test_the_answers_to_other_questions_do_not_close_it(repository: Path) -> Non
 
 def test_without_a_repository_nothing_is_opened(root: Path) -> None:
     experiment(root, "final/small", FINAL)
-    with pytest.raises(LockError, match="Git"):
+    with pytest.raises(LockError, match="Git cannot tell"):
         run(root)
+
+
+def test_without_git_nothing_is_opened(repository: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PATH", str(repository))
+    with pytest.raises(LockError, match="without Git"):
+        run(repository)
+
+
+def test_a_lock_that_is_broken_is_not_taken_for_an_empty_one(repository: Path) -> None:
+    (repository / "experiments" / "lock.json").write_text('{"entry": []}', encoding="utf-8")
+    with pytest.raises(LockError, match="is not a lock"):
+        lock(repository)
+
+
+def test_the_commands_lock_an_experiment_and_open_the_test_once(
+    repository: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(repository)
+    assert main(["experiments", "lock"]) == 0
+    assert "  experiments/final/small.toml\n" in capsys.readouterr().out
+    commit(repository)
+    assert main(["experiments", "run", "experiments/final/small.toml"]) == 0
+    told = capsys.readouterr().out
+    assert "Do the neighbours help?" in told
+    assert "results/final/small.json" in told
+    assert main(["experiments", "run", "experiments/final/small.toml"]) == 1
+    assert "the test was already opened for final/small" in capsys.readouterr().err
