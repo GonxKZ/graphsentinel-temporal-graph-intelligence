@@ -16,6 +16,13 @@ class HistoryColumns:
     """Names, order and meaning of the columns for a set of windows, in minutes."""
 
     windows: tuple[int, ...] = (DAY, WEEK)
+    history: bool = True  # without it only what the operation says about itself is left
+
+    def __post_init__(self) -> None:
+        if not self.windows or min(self.windows) <= 0 or len(set(self.windows)) < len(self.windows):
+            raise ValueError(
+                f"every window needs a length of its own, in minutes, and they are {self.windows}"
+            )
 
     @property
     def names(self) -> tuple[str, ...]:
@@ -26,6 +33,8 @@ class HistoryColumns:
             "payment_format",
             "self_transfer",
         ]
+        if not self.history:
+            return tuple(found)
         for role in ("payer", "payee"):
             for direction in Direction:
                 prefix = f"{role}_{direction.value}"
@@ -43,6 +52,8 @@ class HistoryColumns:
             operation.payment_format,
             operation.payer == operation.payee,
         ]
+        if not self.history:
+            return values
         for account in (operation.payer, operation.payee):
             for direction in Direction:
                 last = view.last(account, direction)

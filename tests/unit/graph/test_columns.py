@@ -2,6 +2,8 @@
 
 import math
 
+import pytest
+
 from graphsentinel.contracts.events import Operation
 from graphsentinel.graph.columns import HistoryColumns, log_usd
 from graphsentinel.graph.empty import NoHistory
@@ -35,3 +37,16 @@ def test_without_a_past_what_is_missing_is_not_a_zero() -> None:
 def test_an_amount_without_a_rate_is_missing() -> None:
     assert math.isnan(log_usd(-1))
     assert log_usd(0) == 0
+
+
+@pytest.mark.parametrize("windows", [(), (0,), (-60, 1440), (1440, 1440)])
+def test_every_window_has_a_length_of_its_own(windows: tuple[int, ...]) -> None:
+    with pytest.raises(ValueError, match="window"):
+        HistoryColumns(windows)
+
+
+def test_without_history_only_what_the_operation_says_is_left() -> None:
+    operation = Operation(100, 0, 1, 250, 1, 2, 3)
+    columns = HistoryColumns(history=False)
+    assert columns.names == ("usd", "currency_paid", "currency_received", "payment_format", "self_transfer")
+    assert columns.row(operation, NoHistory(100)) == [math.log1p(2.5), 1, 2, 3, False]
