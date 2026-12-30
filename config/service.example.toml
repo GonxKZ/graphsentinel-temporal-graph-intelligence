@@ -1,0 +1,30 @@
+# Settings to run the service without a container, from the folder of the repository:
+#
+#   graphsentinel serve --config config/service.example.toml
+#
+# docs/operacion/servicio.md tells how to make the model and the secrets that it names. A path that does not
+# start with / is looked for in the folder where the order is given.
+
+# One SQLite file, which is made if it is missing. Its disk has to be of this machine and not of the network,
+# because the WAL mode needs memory that every process shares.
+store = "data/store/service.sqlite3"
+
+# Folder of the released model that scores each operation when it arrives. Its files are checked at the start.
+arrival = "data/releases/synthetic"
+
+# Another one, released to score at close: when its wait is over, it also sees what happened later. Optional.
+# close = "data/releases/synthetic-close"
+
+# Name of the key below in the review policy of the models. With another key, nobody could repeat their draws.
+audit_key_id = "synthetic"
+
+# Where it listens. It speaks HTTP: outside of this machine, put something with TLS in front of it.
+host = "127.0.0.1"
+port = 8000
+
+# Files that never go into Git. `graphsentinel tokens create` writes the first one, and each key is the answer
+# of `openssl rand -hex 32`.
+[secrets]
+tokens = "secrets/tokens.toml"
+audit_key = "secrets/audit.key" # draws the operations that are audited and the cases that are judged blind
+session_key = "secrets/session.key" # will sign the sessions of the console
