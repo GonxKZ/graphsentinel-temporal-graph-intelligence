@@ -139,7 +139,7 @@ Llegan como `application/problem+json` ([RFC 9457](https://www.rfc-editor.org/in
 
 Una operación llega a una persona por dos caminos. Si su probabilidad pasa el umbral del modelo, se abre un caso. De las que no lo pasan se sortean unas pocas y también se revisan, porque sin ellas nadie sabría qué se le escapa al modelo. El sorteo sale de una clave y del identificador de la operación: quien tiene la clave puede repetirlo. El modelo de la demostración sortea una de cada cien.
 
-**Algunos casos se juzgan a ciegas**, es decir, sin ver la puntuación. Lo son todos los del sorteo. Si lo fueran solo ellos, que faltara la puntuación ya diría que es baja, así que también se esconde en una parte de las alertas, una de cada cinco con este modelo. Mientras nadie decide, `result` es `null` en todas las rutas de lectura, la ficha no dice por qué se abrió el caso y el riesgo de sus cuentas no lo cuenta: `withheld` dice cuántas operaciones faltan por eso.
+**Algunos casos se juzgan a ciegas**, es decir, sin ver la puntuación. Lo son todos los del sorteo. Si lo fueran solo ellos, que faltara la puntuación ya diría que es baja, así que también se esconde en una parte de las alertas, una de cada cinco con este modelo. Mientras nadie decide, `result` es `null` en todas las rutas de lectura, la ficha no dice por qué se abrió el caso y el riesgo de sus cuentas no lo cuenta: `withheld` dice cuántas operaciones faltan por eso, también a quien envía.
 
 El número de un caso es el del análisis que lo abrió. La alerta de arriba abrió el 1, y así se decide:
 
