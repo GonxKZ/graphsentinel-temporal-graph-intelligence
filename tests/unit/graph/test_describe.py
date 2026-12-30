@@ -51,6 +51,7 @@ def test_by_hour_and_by_step(capsys: pytest.CaptureFixture[str], tmp_path: Path)
     file = tmp_path / "shape.json"
     _, told, _ = describe(capsys, "synthetic_events", "--by", "hour", "--output", str(file))
     assert "2023-11-14 05:00" in told
+    assert "-0.000" not in told  # what rounds to zero has no sign
     assert len(Table.model_validate_json(file.read_text(encoding="utf-8")).rows) == 7 * 24
     describe(capsys, "synthetic_transactions", "--output", str(file))
     steps = [row[0] for row in Table.model_validate_json(file.read_text(encoding="utf-8")).rows]

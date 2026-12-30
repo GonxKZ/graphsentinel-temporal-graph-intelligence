@@ -33,7 +33,7 @@ STRUCTURE: Final = (
     ("illicit", "illicit", ","),
     ("groups", "illicit_groups", ","),
     ("largest", "largest_illicit_group", ","),
-    ("homophily", "homophily", ".3f"),
+    ("homophily", "homophily", "z.3f"),
 )
 
 
