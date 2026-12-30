@@ -95,3 +95,11 @@ def test_an_edge_that_is_removed_later_does_not_count_for_the_normalisation() ->
     expected = network(replace(graph, spent=graph.spent[~whole], spender=graph.spender[~whole]))
     assert touches.any()
     torch.testing.assert_close(network(without)[place], expected[target], rtol=0, atol=1e-12)
+
+
+def test_trimming_keeps_what_the_columns_are_about() -> None:
+    graph = replace(CHAIN, about_spent=torch.tensor([True]))
+    small, _ = trim(graph, torch.tensor([2]), 1, both_ways=True)
+    assert small.about_spent is graph.about_spent
+    assert not small.without_answers().columns.any()
+    assert CHAIN.without_answers() is CHAIN  # nobody said that there was anything to hide

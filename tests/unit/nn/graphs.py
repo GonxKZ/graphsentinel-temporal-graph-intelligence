@@ -30,6 +30,16 @@ def drawn(
     )
 
 
+def numbers(tensor: Tensor) -> list[int]:
+    found: list[int] = tensor.numpy().tolist()  # the one of PyTorch says nothing about its type
+    return found
+
+
+def edges(graph: GraphTensors) -> list[tuple[int, int]]:
+    """Who is spent and who spends it, one pair for each edge."""
+    return list(zip(numbers(graph.spent), numbers(graph.spender), strict=True))
+
+
 def only(graph: GraphTensors, kept: Tensor) -> GraphTensors:
     """Remove the other transactions, with their edges, as if they had never been there."""
     place = torch.cumsum(kept, 0) - 1
