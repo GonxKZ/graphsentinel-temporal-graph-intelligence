@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from graphsentinel.contracts.events import Currency
-from graphsentinel.store.schema import READERS, Store, StoreError
+from graphsentinel.store.schema import READERS, Store, StoreError, usable
 
 EURO = Currency(name="Euro", minor_units=100, usd_cents=1.1)
 UNRATED = Currency(name="Token", minor_units=1, usd_cents=None)
@@ -324,6 +324,16 @@ def test_a_store_of_a_later_version_is_not_opened(tmp_path: Path) -> None:
     with pytest.raises(StoreError, match="is not a store of this version"):
         Store.open(path, (EURO,))
     assert path.read_bytes() == content
+
+
+def test_a_mistake_of_this_program_is_not_told_as_one_of_the_file(store: Store) -> None:
+    """In one line, nobody would know where to look for it."""
+    with (
+        pytest.raises(sqlite3.OperationalError, match="no such table"),
+        usable(store.path),
+        store.reading() as connection,
+    ):
+        connection.execute("SELECT * FROM missing")
 
 
 def test_a_copy_made_while_it_works_is_whole(full: Store, tmp_path: Path) -> None:
