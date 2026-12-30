@@ -1,6 +1,7 @@
 """Operations that arrive in disorder: what each analysis saw is read again for ever, and it is the same."""
 
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -34,9 +35,9 @@ class Witness(Toy):
         payer, payee = (
             [past.event for past in view.recent(end, SEEN)] for end in (operation.payer, operation.payee)
         )
-        # To explain an alert it is asked again, with less of the past. The first time is the one that counts.
-        self.saw.setdefault(operation.usd_cents, (payer, payee))
-        return super().assess(operation, view)
+        self.saw[operation.usd_cents] = payer, payee
+        # It raises no alert: to explain one it would be asked again, with amounts that nobody sent.
+        return replace(super().assess(operation, view), probability=0.0, interval=(0.0, 0.0))
 
 
 def expected(sent: Sequence[dict[str, Any]], place: int, end: str) -> list[int]:
